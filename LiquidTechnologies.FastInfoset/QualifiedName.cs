@@ -1,6 +1,6 @@
 /*
  *  Liquid Fast Infoset - XML Compression Library
- *  Copyright © 2001-2011 Liquid Technologies Limited. All rights reserved.
+ *  Copyright Â© 2001-2026 Liquid Technologies Limited. All rights reserved.
  *  
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -13,31 +13,25 @@
  *  GNU Affero General Public License for more details.
  *  
  *  You should have received a copy of the GNU Affero General Public License
- *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *  
  *  For product and commercial licensing details please contact us:
- *  http://www.liquid-technologies.com
+ *  https://www.liquid-technologies.com
  */
-
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace LiquidTechnologies.FastInfoset
 {
+    internal struct QualifiedName
+    {
+        internal string? prefix;
+        internal string? ns;
+        internal string localName;
 
-
-	internal struct QualifiedName
-	{
-		internal void Init(string prefix, string ns, string localName)
-		{
-			this.prefix = prefix;
-			this.ns = ns;
-			this.localName = localName;
-		}
-
-		internal string prefix;
-		internal string ns;
-		internal string localName;
-	}
+        internal void Init(string? prefix, string? ns, string localName)
+        {
+            this.prefix = prefix;
+            this.ns = ns;
+            this.localName = localName;
+        }
+    }
 }

@@ -1,0 +1,82 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(RuntimeNetFrameworkVersion);$(RuntimeMinimumNetFrameworkVersion);$(RuntimeNetStandardVersion);$(RuntimeNetCoreVersion);$(RuntimeOldNetCoreVersion);$(RuntimeMinimumNetCoreVersion)</TargetFrameworks>
+    <!-- use .NETCoreApp for nullable warnings -->
+    <Nullable Condition="'$(TargetFramework)' != '$(RuntimeNetCoreVersion)'">annotations</Nullable>
+    <Nullable Condition="'$(TargetFramework)' == '$(RuntimeNetCoreVersion)'">enable</Nullable>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>LiquidOpenSourcePublicKey.snk</AssemblyOriginatorKeyFile>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <Authors>Liquid Technologies Ltd</Authors>
+    <Company>Liquid Technologies Ltd</Company>
+    <Copyright>Copyright © 2001-2026 Liquid Technologies Limited. All rights reserved.</Copyright>
+    <Description>
+      Liquid Fast Infoset - XML Compression Library
+      A C# class library that allows you to add XML Compression support to your .Net project.
+      Fast Infoset is a ITU-T (X.891) and ISO (IEC 24824-1) standard for producing small binary XML documents that are fast to parse.
+      Dual licensed: GNU AGPL v3, or a commercial licence from Liquid Technologies Limited for closed-source use. See LICENSING.md.
+    </Description>
+    <PackageIcon>fastinfoset.png</PackageIcon>
+    <PackageProjectUrl>https://github.com/LiquidTechnologies/fast-infoset</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageTags>XML Compression, FastInfoset, FI, X.891, ISO/IEC 24824-1</PackageTags>
+    <RepositoryType>GitHub</RepositoryType>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <DelaySign>false</DelaySign>
+    <RootNamespace>LiquidTechnologies.FastInfoset</RootNamespace>
+    <AssemblyName>LiquidTechnologies.FastInfoset</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Product>Liquid Fast Infoset</Product>
+    <AssemblyInformationalVersion>2.0.0.0</AssemblyInformationalVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)'=='$(RuntimeNetFrameworkVersion)'">
+    <AssemblyTitle>Liquid Technologies - Fast Infoset for $(RuntimeNetFrameworkTitle)</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)'=='$(RuntimeMinimumNetFrameworkVersion)'">
+    <AssemblyTitle>Liquid Technologies - Fast Infoset for $(RuntimeMinimumNetFrameworkTitle)</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == '$(RuntimeNetStandardVersion)'">
+    <AssemblyTitle>Liquid Technologies - Fast Infoset for $(RuntimeNetStandardTitle)</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)'=='$(RuntimeNetCoreVersion)'">
+    <AssemblyTitle>Liquid Technologies - Fast Infoset for $(RuntimeNetCoreTitle)</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)'=='$(RuntimeOldNetCoreVersion)'">
+    <AssemblyTitle>Liquid Technologies - Fast Infoset for $(RuntimeOldNetCoreTitle)</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)'=='$(RuntimeMinimumNetCoreVersion)'">
+    <AssemblyTitle>Liquid Technologies - Fast Infoset for $(RuntimeMinimumNetCoreTitle)</AssemblyTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Nullable" Version="1.3.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <PropertyGroup>
+    <DocumentationFile>bin\$(Configuration)\$(TargetFramework)\LiquidTechnologies.FastInfoset.xml</DocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\fastinfoset.png">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+    <None Include="..\LICENSE">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+    <None Include="..\LICENSING.md">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+    <None Include="..\README.md">
+      <Pack>True</Pack>
+      <PackagePath></PackagePath>
+    </None>
+  </ItemGroup>
+</Project>

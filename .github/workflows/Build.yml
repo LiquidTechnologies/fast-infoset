@@ -1,20 +1,31 @@
 name: Build
 
-on: [push]
+on:
+  push:
+  pull_request:
 
 jobs:
   build:
 
-    runs-on: windows-2019
+    # Windows, so the .NET Framework targets (net462, net48) can be built and tested
+    runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v1
-    - name: Setup .NET Core
-      uses: actions/setup-dotnet@v1
+    - uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 2.2.108
-    - name: Build with dotnet
-      run: |  
-        cd "C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\MSBuild\Current\Bin\"
-        .\MSBuild.exe $Env:GITHUB_WORKSPACE\src\LiquidTechnologies.FastInfoSet -t:restore
-        .\MSBuild.exe $Env:GITHUB_WORKSPACE\src\LiquidTechnologies.FastInfoSet /property:Configuration=Release
+        dotnet-version: |
+          8.0.x
+          9.0.x
+          10.0.x
+
+    - name: Restore
+      run: dotnet restore LiquidTechnologies.FastInfoset.slnx
+
+    - name: Build
+      run: dotnet build LiquidTechnologies.FastInfoset.slnx --configuration Release --no-restore
+
+    - name: Test
+      run: dotnet test LiquidTechnologies.FastInfoset.slnx --configuration Release --no-build --verbosity normal

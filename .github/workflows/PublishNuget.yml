@@ -1,24 +1,35 @@
 name: Build And Publish Nuget
 
-on: 
+on:
   release:
     types: [created]
 
 jobs:
   build:
 
-    runs-on: windows-2019
+    # Windows, so the .NET Framework targets (net462, net48) can be built and tested
+    runs-on: windows-latest
 
     steps:
-    - uses: actions/checkout@v1
-    - name: Setup .NET Core
-      uses: actions/setup-dotnet@v1
+    - uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 2.2.108
-    - name: Build with dotnet
-      run: |  
-        cd "C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\MSBuild\Current\Bin\"
-        .\MSBuild.exe $Env:GITHUB_WORKSPACE\src\LiquidTechnologies.FastInfoSet -t:restore
-        .\MSBuild.exe $Env:GITHUB_WORKSPACE\src\LiquidTechnologies.FastInfoSet /property:Configuration=Release
+        dotnet-version: |
+          8.0.x
+          9.0.x
+          10.0.x
+
+    - name: Restore
+      run: dotnet restore LiquidTechnologies.FastInfoset.slnx
+
+    # GeneratePackageOnBuild is set in the csproj, so the build also creates the .nupkg
+    - name: Build
+      run: dotnet build LiquidTechnologies.FastInfoset.slnx --configuration Release --no-restore
+
+    - name: Test
+      run: dotnet test LiquidTechnologies.FastInfoset.slnx --configuration Release --no-build
+
     - name: Publish Nuget to registry
-      run: dotnet nuget push .\src\LiquidTechnologies.FastInfoSet\bin\Release\*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://www.nuget.org/api/v2/package
+      run: dotnet nuget push .\LiquidTechnologies.FastInfoset\bin\Release\*.nupkg --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate

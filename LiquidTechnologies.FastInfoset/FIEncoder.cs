@@ -1,6 +1,6 @@
 /*
  *  Liquid Fast Infoset - XML Compression Library
- *  Copyright © 2001-2011 Liquid Technologies Limited. All rights reserved.
+ *  Copyright Â© 2001-2026 Liquid Technologies Limited. All rights reserved.
  *  
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -13,16 +13,13 @@
  *  GNU Affero General Public License for more details.
  *  
  *  You should have received a copy of the GNU Affero General Public License
- *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *  
  *  For product and commercial licensing details please contact us:
- *  http://www.liquid-technologies.com
+ *  https://www.liquid-technologies.com
  */
 
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Text;
 
 namespace LiquidTechnologies.FastInfoset
@@ -31,123 +28,35 @@ namespace LiquidTechnologies.FastInfoset
     // it is therefore up to the calling class to ensure valid state at all times
     internal class FIEncoder
     {
-        #region Consts
+        #region Member Variables
+
         private const byte DEFAULT_MAX_ADD_LEN = 60;
-        #endregion
 
-        #region Inner Classes
-        internal struct FIAttribute
-        {
-            internal void Init(string prefix, string ns, string localName)
-            {
-                encoding = null;
-                data = null;
-                qnameIndex.Init(prefix, ns, localName);
-            }
+        private Stream? _output = null;
+        private FIWriterVocabulary _vocabulary;
+        private bool _hasInitialVocabulary = false;
+        private bool _terminateElement;
+        private bool _terminateAttributes;
+        private bool _terminateDTD;
+        private byte[] _encodingBuffer;
+        private int _encodingBufferLength = 0;
 
-            internal FIWriterVocabulary.QNameIndex qnameIndex;
-            internal FIEncoding encoding;
-            internal object data;
-        }
-
-        internal class FIElement
-        {
-            private const int GROW_SIZE = 10;
-
-            internal FIElement()
-            {
-                _defaultNamespace = null; // must be null as empty string has meaning
-                _nsAttributesTop = -1;
-                _nsAttributes = new FIAttribute[GROW_SIZE];
-                _attributesTop = -1;
-                _attributes = new FIAttribute[GROW_SIZE];
-            }
-
-            internal void Init(string prefix, string ns, string localName)
-            {
-                _defaultNamespace = null; // must be null as empty string has meaning
-                _nsAttributesTop = -1;
-                _attributesTop = -1;
-                _qnameIndex.Init(prefix, ns, localName);
-            }
-
-            internal void AddAttribute(FIAttribute attribute)
-            {
-                if (_attributesTop == (_attributes.Length - 1))
-                {
-                    FIAttribute[] destinationArray = new FIAttribute[_attributes.Length + GROW_SIZE];
-                    if (_attributesTop > 0)
-                        Array.Copy(_attributes, destinationArray, _attributesTop + 1);
-
-                    _attributes = destinationArray;
-                }
-
-                _attributesTop++;
-                _attributes[_attributesTop] = attribute;
-            }
-
-            internal void AddNamespaceAttribute(FIAttribute nsAttribute)
-            {
-                if (_nsAttributesTop == (_nsAttributes.Length - 1))
-                {
-                    FIAttribute[] destinationArray = new FIAttribute[_nsAttributes.Length + GROW_SIZE];
-                    if (_nsAttributesTop > 0)
-                        Array.Copy(_nsAttributes, destinationArray, _nsAttributesTop + 1);
-
-                    _nsAttributes = destinationArray;
-                }
-
-                _nsAttributesTop++;
-                _nsAttributes[_nsAttributesTop] = nsAttribute;
-            }
-
-            internal string DefaultNamespace
-            {
-                get { return _defaultNamespace; }
-                set { _defaultNamespace = value; }
-            }
-
-            internal FIAttribute[] Attributes
-            {
-                get { return _attributes; }
-            }
-
-            internal int AttributeCount
-            {
-                get { return _attributesTop + 1; }
-            }
-
-            internal FIAttribute[] NamespaceAttributes
-            {
-                get { return _nsAttributes; }
-            }
-
-            internal int NamespaceAttributeCount
-            {
-                get { return _nsAttributesTop + 1; }
-            }
-
-            internal FIWriterVocabulary.QNameIndex QNameIndex
-            {
-                get { return _qnameIndex; }
-            }
-
-            private FIWriterVocabulary.QNameIndex _qnameIndex;
-            private string _defaultNamespace;
-            private FIAttribute[] _nsAttributes;
-            private int _nsAttributesTop;
-            private FIAttribute[] _attributes;
-            private int _attributesTop;
-        }
         #endregion
 
         #region Constructors
-        internal FIEncoder(Stream output, FIWriterVocabulary vocabulary)
+        internal FIEncoder(Stream output, FIWriterVocabulary? vocabulary)
         {
             _output = output;
             if (vocabulary != null)
+            {
                 // copy initial vocabulary
                 _vocabulary = new FIWriterVocabulary(vocabulary);
+                _hasInitialVocabulary = true;
+            }
+            else
+            {
+                _vocabulary = new FIWriterVocabulary();
+            }
 
             _terminateElement = false;
             _terminateAttributes = false;
@@ -161,16 +70,17 @@ namespace LiquidTechnologies.FastInfoset
         #region Internal Interface
         internal void Close()
         {
-            if (_output != null)
-                _output.Close();
+            ThrowIfClosed();
 
+            _output.Close();
             _output = null;
         }
 
         internal void Flush()
         {
-            if (_output != null)
-                _output.Flush();
+            ThrowIfClosed();
+
+            _output.Flush();
         }
 
         internal FIWriterVocabulary Vocabulary
@@ -180,6 +90,8 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteDeclaraion(FIWriter.FInfoDecl decl)
         {
+            ThrowIfClosed();
+
             // append declaration
             if (decl != FIWriter.FInfoDecl.FInfoDecl_NONE)
                 // already converted to UTF-8
@@ -188,23 +100,28 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteHeader()
         {
+            ThrowIfClosed();
+
             // append FastInfoset magic number and version
             byte[] header = { 0xE0, 0, 0, 0x01 };
             _output.Write(header, 0, 4);
 
             // append optional components
-            if (_vocabulary == null)
+            if (_hasInitialVocabulary)
             {
-                // no optional components
-                _vocabulary = new FIWriterVocabulary();
-                _output.WriteByte((byte)0x0);
+                WriteOptionalComponents();
             }
             else
-                WriteOptionalComponents();
+            {
+                // no optional components
+                _output.WriteByte((byte)0x0);
+            }
         }
 
         private void WriteOptionalComponents()
         {
+            ThrowIfClosed();
+
             // initial vocabulary present so append x0100000
             _output.WriteByte((byte)0x20);
 
@@ -224,6 +141,8 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteElement(FIElement element)
         {
+            ThrowIfClosed();
+
             AlignmentOnBit1();
 
             // write element starting on bit 2 (bit 1 is padding)...
@@ -234,7 +153,7 @@ namespace LiquidTechnologies.FastInfoset
             if (element.AttributeCount != 0)
                 byCurrent = 0x40;
 
-            string defaultNamespace = element.DefaultNamespace;
+            string? defaultNamespace = element.DefaultNamespace;
             if ((defaultNamespace != null) || (element.NamespaceAttributeCount != 0))
             {
                 // we have namespace-attributes so append xx1110 and 00 padding
@@ -260,7 +179,11 @@ namespace LiquidTechnologies.FastInfoset
                     // must have prefix, so append 11001111
                     _output.WriteByte((byte)0xCF);
                     IdentifyingStringOrIndexBit1(attr.qnameIndex.qname.localName, _vocabulary.PrefixNamesMap);
-                    IdentifyingStringOrIndexBit1((string)(attr.data), _vocabulary.NamespaceNamesMap);
+
+                    if (attr.data is string data)
+                        IdentifyingStringOrIndexBit1(data, _vocabulary.NamespaceNamesMap);
+                    else
+                        throw new LtFastInfosetException("Internal Error. Invalid data in WriteElement");
                 }
 
                 // add terminator after all namespace-attributes
@@ -286,12 +209,13 @@ namespace LiquidTechnologies.FastInfoset
                     if (attr.encoding != null)
                         // write attribute text as encoded characters
                         NonIdentifyingStringOrIndexBit1(attr.encoding, attr.data);
-                    else if (attr.data is string)
+                    else if (attr.data is string data)
                         // write attribute text as string
-                        NonIdentifyingStringOrIndexBit1((string)attr.data, _vocabulary.AttributeValuesMap);
+                        NonIdentifyingStringOrIndexBit1(data, _vocabulary.AttributeValuesMap);
                     else
-                        throw new LtFastInfosetException("Internal Error. Invalid data in WriteEndAttribute");
+                        throw new LtFastInfosetException("Internal Error. Invalid data in WriteElement");
                 }
+                // throw??
             }
 
             // terminate attributes
@@ -300,6 +224,8 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteEndElement()
         {
+            ThrowIfClosed();
+
             Debug.Assert(!_terminateDTD);
 
             // if we are closing an element and it's parent, we need a double terminator (11111111)
@@ -315,6 +241,8 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteEndDocument()
         {
+            ThrowIfClosed();
+
             // we need to add 2 terminators, one for end of 'children' and one for end of 'document'
             if (_terminateElement || _terminateDTD)
                 _output.WriteByte(FIConsts.FI_DOUBLE_TERMINATOR);
@@ -324,6 +252,8 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteProcessingInstruction(string target, string content)
         {
+            ThrowIfClosed();
+
             AlignmentOnBit1();
 
             // write PI identifier 11100001
@@ -334,7 +264,10 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteComment(string text)
         {
+            ThrowIfClosed();
+
             AlignmentOnBit1();
+
             // write Comment identifier 11100010
             _output.WriteByte((byte)0xE2);
             NonIdentifyingStringOrIndexBit1(text, _vocabulary.OtherStringMap);
@@ -377,6 +310,8 @@ namespace LiquidTechnologies.FastInfoset
         #region Private Methods
         private void AlignmentOnBit1()
         {
+            ThrowIfClosed();
+
             if (_terminateElement || _terminateAttributes || _terminateDTD)
             {
                 _output.WriteByte(FIConsts.FI_TERMINATOR);
@@ -484,9 +419,13 @@ namespace LiquidTechnologies.FastInfoset
         // C.17
         private void QualifiedNameOrIndexBit2(byte byCurrent, FIWriterVocabulary.QNameIndex qnameIndex, FIWriterVocabulary.QNameArray mapQNames)
         {
-            // byCurrent should only have most significant bits preset x0000000
-            Debug.Assert((byCurrent & 0x7F) == 0);
-            Debug.Assert((qnameIndex.qname.localName != null) && (qnameIndex.qname.localName.Length != 0));
+            ThrowIfClosed();
+
+            if ((byCurrent & 0x7F) != 0)
+                throw new LtFastInfosetException($"Invalid FastInfoset. byCurrent should only have most significant bits preset x0000000.");
+
+            if (string.IsNullOrEmpty(qnameIndex.qname.localName))
+                throw new LtFastInfosetException($"LocalName not set.");
 
             int index = 0;
             if (!mapQNames.TryAddQName(qnameIndex, out index))
@@ -502,7 +441,9 @@ namespace LiquidTechnologies.FastInfoset
                 if ((qnameIndex.qname.prefix != null) && (qnameIndex.qname.prefix.Length != 0))
                 {
                     // must have namespace if we have prefix
-                    Debug.Assert(qnameIndex.qname.ns.Length != 0);
+                    if (string.IsNullOrEmpty(qnameIndex.qname.ns))
+                        throw new LtFastInfosetException($"Namespace not set for prefix '{qnameIndex.qname.prefix}'.");
+
                     // prefix and namespace x1111011
                     _output.WriteByte((byte)(byCurrent | 0x7B));
                 }
@@ -566,9 +507,13 @@ namespace LiquidTechnologies.FastInfoset
         // C.18
         private void QualifiedNameOrIndexBit3(byte byCurrent, FIWriterVocabulary.QNameIndex qnameIndex, FIWriterVocabulary.QNameArray mapQNames)
         {
-            // byCurrent should only have 2 most significant bits preset xx000000
-            Debug.Assert((byCurrent & 0x3F) == 0);
-            Debug.Assert((qnameIndex.qname.localName != null) && (qnameIndex.qname.localName.Length != 0));
+            ThrowIfClosed();
+
+            if ((byCurrent & 0x3F) != 0)
+                throw new LtFastInfosetException($"Invalid FastInfoset. byCurrent should only have 2 most significant bits preset xx000000.");
+
+            if (string.IsNullOrEmpty(qnameIndex.qname.localName))
+                throw new LtFastInfosetException($"LocalName not set.");
 
             int index = 0;
             if (!mapQNames.TryAddQName(qnameIndex, out index))
@@ -584,7 +529,9 @@ namespace LiquidTechnologies.FastInfoset
                 if ((qnameIndex.qname.prefix != null) && (qnameIndex.qname.prefix.Length != 0))
                 {
                     // must have namespace if we have prefix
-                    Debug.Assert(qnameIndex.qname.ns.Length != 0);
+                    if (string.IsNullOrEmpty(qnameIndex.qname.ns))
+                        throw new LtFastInfosetException($"Namespace not set for prefix '{qnameIndex.qname.prefix}'.");
+
                     // prefix and namespace xx111111
                     _output.WriteByte((byte)(byCurrent | 0x3F));
                 }
@@ -673,6 +620,8 @@ namespace LiquidTechnologies.FastInfoset
 
         private void EncodedCharacterStringBit3(byte byCurrent, FIEncoding encoding, object data)
         {
+            ThrowIfClosed();
+
             int tableIndex = encoding.TableIndex;
 
             if (tableIndex < FIConsts.ENCODING_TABLE_MIN || tableIndex > FIConsts.ENCODING_TABLE_MAX)
@@ -722,6 +671,8 @@ namespace LiquidTechnologies.FastInfoset
 
         private void EncodedCharacterStringBit5(byte byCurrent, FIEncoding encoding, object data)
         {
+            ThrowIfClosed();
+
             int tableIndex = encoding.TableIndex;
 
             if (tableIndex < FIConsts.ENCODING_TABLE_MIN || tableIndex > FIConsts.ENCODING_TABLE_MAX)
@@ -746,6 +697,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.22
         private void NonEmptyOctetStringBit2(byte byCurrent, string val)
         {
+            ThrowIfClosed();
+
             EncodeAsUTF8(val);
 
             // TODO: this will fail fo values > 2^31
@@ -779,6 +732,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.23
         private void NonEmptyOctetStringBit5(byte byCurrent, byte[] data, int len)
         {
+            ThrowIfClosed();
+
             // TODO: this will fail fo values > 2^31
 
             if (len < 9)
@@ -809,6 +764,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.24
         private void NonEmptyOctetStringBit7(byte byCurrent, byte[] data, int len)
         {
+            ThrowIfClosed();
+
             // TODO: this will fail fo values > 2^31
 
             if (len < 3)
@@ -839,6 +796,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.25
         private void Integer1To2pw20Bit2(byte byCurrent, int val)
         {
+            ThrowIfClosed();
+
             Debug.Assert(val > 0);
 
             if (val < 65)
@@ -866,6 +825,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.26
         private void Integer0To2pw20Bit2(byte byCurrent, int val)
         {
+            ThrowIfClosed();
+
             if (val == 0)
                 _output.WriteByte((byte)(byCurrent | 0x7F));
             else
@@ -875,6 +836,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.27
         private void Integer1To2pw20Bit3(byte byCurrent, int val)
         {
+            ThrowIfClosed();
+
             Debug.Assert(val > 0);
 
             if (val < 33)
@@ -911,6 +874,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.28
         private void Integer1To2pw20Bit4(byte byCurrent, int val)
         {
+            ThrowIfClosed();
+
             Debug.Assert(val > 0);
 
             if (val < 17)
@@ -963,14 +928,127 @@ namespace LiquidTechnologies.FastInfoset
         }
         #endregion
 
-        #region Member Variables
-        private Stream _output;
-        private FIWriterVocabulary _vocabulary;
-        private bool _terminateElement;
-        private bool _terminateAttributes;
-        private bool _terminateDTD;
-        private byte[] _encodingBuffer = null;
-        private int _encodingBufferLength = 0;
+        [System.Diagnostics.CodeAnalysis.MemberNotNull("_output")]
+        private void ThrowIfClosed()
+        {
+            if (_output == null)
+                throw new LtFastInfosetException("Failed to write FastInfoset. Stream has been Closed.");
+        }
+
+        #region Inner Classes
+
+        #region FIAttribute
+        internal struct FIAttribute
+        {
+            internal FIWriterVocabulary.QNameIndex qnameIndex;
+            internal FIEncoding? encoding;
+            internal object? data;
+
+            internal void Init(string? prefix, string? ns, string localName)
+            {
+                encoding = null;
+                data = null;
+                qnameIndex.Init(prefix, ns, localName);
+            }
+        }
+        #endregion
+
+        #region FIElement
+        internal class FIElement
+        {
+            #region Member Variables
+
+            private const int GROW_SIZE = 10;
+
+            private FIWriterVocabulary.QNameIndex _qnameIndex;
+            private string? _defaultNamespace = null;
+            private FIAttribute[] _nsAttributes;
+            private int _nsAttributesTop;
+            private FIAttribute[] _attributes;
+            private int _attributesTop;
+
+            #endregion
+
+            internal FIElement()
+            {
+                _defaultNamespace = null; // must be null as empty string has meaning
+                _nsAttributesTop = -1;
+                _nsAttributes = new FIAttribute[GROW_SIZE];
+                _attributesTop = -1;
+                _attributes = new FIAttribute[GROW_SIZE];
+            }
+
+            internal void Init(string? prefix, string? ns, string localName)
+            {
+                _defaultNamespace = null; // must be null as empty string has meaning
+                _nsAttributesTop = -1;
+                _attributesTop = -1;
+                _qnameIndex.Init(prefix, ns, localName);
+            }
+
+            internal void AddAttribute(FIAttribute attribute)
+            {
+                if (_attributesTop == (_attributes.Length - 1))
+                {
+                    FIAttribute[] destinationArray = new FIAttribute[_attributes.Length + GROW_SIZE];
+                    if (_attributesTop > 0)
+                        Array.Copy(_attributes, destinationArray, _attributesTop + 1);
+
+                    _attributes = destinationArray;
+                }
+
+                _attributesTop++;
+                _attributes[_attributesTop] = attribute;
+            }
+
+            internal void AddNamespaceAttribute(FIAttribute nsAttribute)
+            {
+                if (_nsAttributesTop == (_nsAttributes.Length - 1))
+                {
+                    FIAttribute[] destinationArray = new FIAttribute[_nsAttributes.Length + GROW_SIZE];
+                    if (_nsAttributesTop > 0)
+                        Array.Copy(_nsAttributes, destinationArray, _nsAttributesTop + 1);
+
+                    _nsAttributes = destinationArray;
+                }
+
+                _nsAttributesTop++;
+                _nsAttributes[_nsAttributesTop] = nsAttribute;
+            }
+
+            internal string? DefaultNamespace
+            {
+                get { return _defaultNamespace; }
+                set { _defaultNamespace = value; }
+            }
+
+            internal FIAttribute[] Attributes
+            {
+                get { return _attributes; }
+            }
+
+            internal int AttributeCount
+            {
+                get { return _attributesTop + 1; }
+            }
+
+            internal FIAttribute[] NamespaceAttributes
+            {
+                get { return _nsAttributes; }
+            }
+
+            internal int NamespaceAttributeCount
+            {
+                get { return _nsAttributesTop + 1; }
+            }
+
+            internal FIWriterVocabulary.QNameIndex QNameIndex
+            {
+                get { return _qnameIndex; }
+            }
+        }
+        #endregion
+
         #endregion
     }
 }

@@ -1,6 +1,6 @@
 /*
  *  Liquid Fast Infoset - XML Compression Library
- *  Copyright © 2001-2011 Liquid Technologies Limited. All rights reserved.
+ *  Copyright Â© 2001-2026 Liquid Technologies Limited. All rights reserved.
  *  
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -13,17 +13,12 @@
  *  GNU Affero General Public License for more details.
  *  
  *  You should have received a copy of the GNU Affero General Public License
- *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *  
  *  For product and commercial licensing details please contact us:
- *  http://www.liquid-technologies.com
+ *  https://www.liquid-technologies.com
  */
 
-using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Text;
 using System.Xml;
 
 namespace LiquidTechnologies.FastInfoset
@@ -130,6 +125,38 @@ namespace LiquidTechnologies.FastInfoset
         }
         #endregion
 
+        #region Member Variables
+
+        private InternalFIWriter _internalWriter;
+        private InternalEncodingAlgorithm? _internalEncodingAlgorithm = null;
+        private FIState _state;
+        private int _depth;
+        private bool _documentEnded;
+
+        private static byte[,] StateTable = new byte[,]
+        {
+            //  Start   Prolog  Element Attrib  Content Closed  Error   AttrCnt Epilog
+            {   0,      0,      1,      1,      1,      0,      0,      1,      0       },    // Content
+            {   0,      1,      1,      0,      1,      0,      0,      0,      1       },    // Comment
+            {   0,      1,      0,      0,      0,      0,      0,      0,      1       },    // DocType
+            {   0,      0,      0,      1,      0,      0,      0,      1,      0       },    // EndAttribute
+            {   0,      0,      0,      0,      0,      0,      0,      0,      1       },    // EndDocument
+            {   0,      0,      1,      0,      1,      0,      0,      0,      0       },    // EndElement
+            {   0,      0,      1,      1,      1,      0,      0,      0,      0       },    // EntityRef
+            {   0,      0,      1,      0,      0,      0,      0,      0,      0       },    // FullEndElement
+            {   0,      1,      1,      1,      1,      0,      0,      0,      1       },    // ProcessingInstruction
+            {   0,      0,      1,      1,      1,      0,      0,      0,      0       },    // Raw
+            {   0,      0,      1,      0,      0,      0,      0,      0,      0       },    // StartAttribute
+            {   1,      0,      0,      0,      0,      0,      0,      0,      0       },    // StartDocument
+            {   0,      1,      1,      0,      1,      0,      0,      0,      0       },    // StartElement
+            {   0,      0,      1,      1,      1,      0,      0,      0,      0       },    // SurrogateCharEntity
+            {   0,      0,      1,      1,      1,      0,      0,      0,      0       },    // Whitespace
+            {   0,      0,      1,      1,      1,      0,      0,      0,      0       },    // EncodedContent
+		};
+
+        #endregion
+
+
         #region Constructors
         /// <summary>
         /// Creates an instance of the FIWriter class class using the specified file.
@@ -145,7 +172,7 @@ namespace LiquidTechnologies.FastInfoset
         /// </summary>
         /// <param name="filename">The file to which you want to write. If the file exists, it truncates it and overwrites it with the new content.</param>
         /// <param name="vocabulary">The initial vocabulary used to provide the initial state of the internal vocabulary tables.</param>
-        public FIWriter(string filename, FIVocabulary vocabulary)
+        public FIWriter(string filename, FIVocabulary? vocabulary)
             : this(new FileStream(filename, FileMode.Create, FileAccess.Write, FileShare.Read), vocabulary)
         {
         }
@@ -164,7 +191,7 @@ namespace LiquidTechnologies.FastInfoset
         /// </summary>
         /// <param name="output">The stream to which you want to write.</param>
         /// <param name="vocabulary">The initial vocabulary used to provide the initial state of the internal vocabulary tables.</param>
-        public FIWriter(Stream output, FIVocabulary vocabulary)
+        public FIWriter(Stream output, FIVocabulary? vocabulary)
         {
             if (vocabulary != null)
                 _internalWriter = new InternalFIWriter(output, vocabulary.Writer);
@@ -193,10 +220,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.StartDocument);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -216,11 +243,11 @@ namespace LiquidTechnologies.FastInfoset
                     return;
 
                 if (alphabetTableIndex < FIConsts.ENCODING_TABLE_MIN || alphabetTableIndex > FIConsts.ENCODING_TABLE_MAX)
-                    throw new IndexOutOfRangeException("alphabetTableIndex");
+                    throw new ArgumentOutOfRangeException("alphabetTableIndex");
 
                 ValidateState(FIItemType.Content);
 
-                FIRestrictedAlphabet alphabet = _internalWriter.Vocabulary.RestrictedAlphabet(alphabetTableIndex);
+                FIRestrictedAlphabet? alphabet = _internalWriter.Vocabulary.RestrictedAlphabet(alphabetTableIndex);
 
                 if (alphabet == null)
                     throw new ArgumentException("Index out of range.");
@@ -229,10 +256,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.Content);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -256,7 +283,7 @@ namespace LiquidTechnologies.FastInfoset
 
                 ValidateState(FIItemType.Content);
 
-                FIEncoding algorithm = _internalWriter.Vocabulary.EncodingAlgorithm(encodingAlgorithmURI.ToString());
+                FIEncoding? algorithm = _internalWriter.Vocabulary.EncodingAlgorithm(encodingAlgorithmURI.ToString());
                 if (algorithm == null)
                     throw new LtFastInfosetException("Cannot find EncodingAlgorithm for specified URI.");
 
@@ -264,10 +291,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.Content);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
         #endregion
@@ -284,10 +311,10 @@ namespace LiquidTechnologies.FastInfoset
                 if (!_documentEnded)
                     WriteEndDocument();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
             finally
             {
@@ -305,10 +332,10 @@ namespace LiquidTechnologies.FastInfoset
             {
                 _internalWriter.Flush();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -317,16 +344,16 @@ namespace LiquidTechnologies.FastInfoset
         /// </summary>
         /// <param name="ns"></param>
         /// <returns></returns>
-        public override string LookupPrefix(string ns)
+        public override string? LookupPrefix(string ns)
         {
             try
             {
                 return _internalWriter.LookupPrefix(ns);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -399,10 +426,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.Content);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -411,7 +438,7 @@ namespace LiquidTechnologies.FastInfoset
         /// </summary>
         /// <param name="text">Text to encode.</param>
         /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
-        public override void WriteCData(string text)
+        public override void WriteCData(string? text)
         {
             try
             {
@@ -422,14 +449,14 @@ namespace LiquidTechnologies.FastInfoset
 
                 _internalEncodingAlgorithm.Encoding = InternalEncodingAlgorithm.EncodingType.CDataEncoding;
 
-                _internalWriter.WriteEncodedData(_internalEncodingAlgorithm, text);
+                _internalWriter.WriteEncodedData(_internalEncodingAlgorithm, text ?? "");
 
                 UpdateState(FIItemType.Content);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -448,10 +475,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 WriteString(ch.ToString());
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -481,7 +508,7 @@ namespace LiquidTechnologies.FastInfoset
         /// <param name="text">Text to place inside the comment.</param>
         /// <exception cref="ArgumentException">The text would result in a non-well formed XML document.</exception>
         /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
-        public override void WriteComment(string text)
+        public override void WriteComment(string? text)
         {
             try
             {
@@ -491,6 +518,10 @@ namespace LiquidTechnologies.FastInfoset
                         throw new ArgumentException("Comment text cannot contain '--'.");
                     else if ((text.Length != 0) && (text[text.Length - 1] == '-'))
                         throw new ArgumentException("Comment text cannot end with '-'.");
+                }
+                else
+                {
+                    text = string.Empty;
                 }
 
                 // if user didn't start document, do it for them
@@ -503,10 +534,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.Comment);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -518,7 +549,7 @@ namespace LiquidTechnologies.FastInfoset
         /// <param name="sysid"></param>
         /// <param name="subset"></param>
         /// <exception cref="Exception">The method or operation is not implemented.</exception>
-        public override void WriteDocType(string name, string pubid, string sysid, string subset)
+        public override void WriteDocType(string name, string? pubid, string? sysid, string? subset)
         {
             throw new Exception("The method or operation is not implemented.");
         }
@@ -540,15 +571,22 @@ namespace LiquidTechnologies.FastInfoset
         /// <param name="text">Text to include in the processing instruction.</param>
         /// <exception cref="ArgumentException"><para>The text would result in a non-well formed XML document.</para><para>name is either a null reference (Nothing in Visual Basic) or String.Empty.</para>This method is being used to create an XML declaration after <see cref="WriteStartDocument()"/> has already been called.</exception>
         /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
-        public override void WriteProcessingInstruction(string name, string text)
+        public override void WriteProcessingInstruction(string name, string? text)
         {
             try
             {
                 if (string.IsNullOrEmpty(name))
                     throw new ArgumentException("Name cannot be null or empty.");
 
-                if ((text != null) && (text.IndexOf("?>", StringComparison.Ordinal) >= 0))
-                    throw new ArgumentException("Processing Instruction cannot contain '?>'.");
+                if (text != null)
+                {
+                    if (text.IndexOf("?>", StringComparison.Ordinal) >= 0)
+                        throw new ArgumentException("Processing Instruction cannot contain '?>'.");
+                }
+                else
+                {
+                    text = string.Empty;
+                }
 
                 if ((string.Compare(name, "xml", StringComparison.OrdinalIgnoreCase) == 0) && (_state != FIState.Start))
                     throw new ArgumentException("Processing Instruction 'xml' cannot be added after WriteStartDocument.");
@@ -563,10 +601,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.ProcessingInstruction);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -594,53 +632,67 @@ namespace LiquidTechnologies.FastInfoset
         /// Writes the given text content.
         /// </summary>
         /// <param name="text">Text to write.</param>
-        public override void WriteString(string text)
+        public override void WriteString(string? text)
         {
             try
             {
                 ValidateState(FIItemType.Content);
 
-                _internalWriter.WriteContent((text == null) ? "" : text);
+                _internalWriter.WriteContent(text ?? "");
 
                 UpdateState(FIItemType.Content);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
         /// <summary>
-        /// The method or operation is not implemented.
+        /// Writes a surrogate character pair as text.
         /// </summary>
-        /// <param name="lowChar"></param>
-        /// <param name="highChar"></param>
-        /// <exception cref="Exception">The method or operation is not implemented.</exception>
+        /// <param name="lowChar">The low surrogate. This must be a value between 0xDC00 and 0xDFFF.</param>
+        /// <param name="highChar">The high surrogate. This must be a value between 0xD800 and 0xDBFF.</param>
+        /// <exception cref="ArgumentException">An invalid surrogate character pair was passed.</exception>
+        /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
         public override void WriteSurrogateCharEntity(char lowChar, char highChar)
         {
-            throw new Exception("The method or operation is not implemented.");
+            if (!char.IsLowSurrogate(lowChar) || !char.IsHighSurrogate(highChar))
+                throw new ArgumentException("Invalid surrogate character pair.");
 
-            /*			if (((lowChar < 0xDC00) || (lowChar > 0xDFFF)) || ((highChar < 0xD800) || (highChar > 0xDBFF)))
-                            throw new LtFastInfosetException("Invalid Surrogate Char Entity");
-
-                        char[] buffer = new char[] { highChar, lowChar };
-
-                        WriteChars(buffer, 0, 2);
-            */
+            WriteString(new string(new char[] { highChar, lowChar }));
         }
 
         /// <summary>
-        /// The method or operation is not implemented.
+        /// Writes the given white space.
         /// </summary>
-        /// <param name="ws"></param>
-        public override void WriteWhitespace(string ws)
+        /// <param name="ws">The string of white space characters.</param>
+        /// <remarks>Fast Infoset has no character content outside the document element, so white space written
+        /// before or after it is ignored. Inside an element or attribute it is written as text.</remarks>
+        /// <exception cref="ArgumentException">The string contains non-white space characters.</exception>
+        /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
+        public override void WriteWhitespace(string? ws)
         {
-            throw new Exception("The method or operation is not implemented.");
+            if (string.IsNullOrEmpty(ws))
+                return;
+
+            foreach (char c in ws!)
+            {
+                if (c != ' ' && c != '\t' && c != '\r' && c != '\n')
+                    throw new ArgumentException("Only white space characters should be used.");
+            }
+
+            // the document information item has no character children [X.891 Section 7]
+            if (_state == FIState.Start || _state == FIState.Prolog || _state == FIState.Epilog)
+                return;
+
+            WriteString(ws);
         }
         #endregion
 
         #region Write Attribute Methods
+
         /// <summary>
         /// Writes the start of an attribute.
         /// </summary>
@@ -648,7 +700,7 @@ namespace LiquidTechnologies.FastInfoset
         /// <param name="localName">LocalName of the attribute.</param>
         /// <param name="ns">NamespaceURI of the attribute.</param>
         /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
-        public override void WriteStartAttribute(string prefix, string localName, string ns)
+        public override void WriteStartAttribute(string? prefix, string localName, string? ns)
         {
             try
             {
@@ -662,10 +714,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.StartAttribute);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -684,10 +736,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.EndAttribute);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
         #endregion
@@ -707,10 +759,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.StartDocument);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -729,10 +781,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.StartDocument);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -754,10 +806,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.EndDocument);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
         #endregion
@@ -770,7 +822,7 @@ namespace LiquidTechnologies.FastInfoset
         /// <param name="localName">The local name of the element.</param>
         /// <param name="ns">The namespace URI to associate with the element. If this namespace is already in scope and has an associated prefix then the writer automatically writes that prefix also.</param>
         /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
-        public override void WriteStartElement(string prefix, string localName, string ns)
+        public override void WriteStartElement(string? prefix, string localName, string? ns)
         {
             try
             {
@@ -784,10 +836,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.StartElement);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -808,10 +860,10 @@ namespace LiquidTechnologies.FastInfoset
 
                 UpdateState(FIItemType.EndElement);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 _state = FIState.Error;
-                throw ex;
+                throw;
             }
         }
 
@@ -823,6 +875,7 @@ namespace LiquidTechnologies.FastInfoset
             WriteEndElement();
         }
         #endregion
+
         #endregion
 
         #region Private Methods
@@ -875,35 +928,6 @@ namespace LiquidTechnologies.FastInfoset
                     break;
             }
         }
-        #endregion
-
-        #region Member Variables
-        private InternalFIWriter _internalWriter;
-        private InternalEncodingAlgorithm _internalEncodingAlgorithm;
-        private FIState _state;
-        private int _depth;
-        private bool _documentEnded;
-
-        private static byte[,] StateTable = new byte[,]
-		{
-			//	Start	Prolog	Element	Attrib	Content	Closed	Error	AttrCnt Epilog
-			{	0,		0,		1,		1,		1,		0,		0,		1,		0		},	// Content
-			{	0,		1,		1,		0,		1,		0,		0,		0,		1		},	// Comment
-			{	0,		1,		0,		0,		0,		0,		0,		0,		1		},	// DocType
-			{	0,		0,		0,		1,		0,		0,		0,		1,		0		},	// EndAttribute
-			{	0,		0,		0,		0,		0,		0,		0,		0,		1		},	// EndDocument
-			{	0,		0,		1,		0,		1,		0,		0,		0,		0		},	// EndElement
-			{	0,		0,		1,		1,		1,		0,		0,		0,		0		},	// EntityRef
-			{	0,		0,		1,		0,		0,		0,		0,		0,		0		},	// FullEndElement
-			{	0,		1,		1,		1,		1,		0,		0,		0,		1		},	// ProcessingInstruction
-			{	0,		0,		1,		1,		1,		0,		0,		0,		0		},	// Raw
-			{	0,		0,		1,		0,		0,		0,		0,		0,		0		},	// StartAttribute
-			{	1,		0,		0,		0,		0,		0,		0,		0,		0		},	// StartDocument
-			{	0,		1,		1,		0,		1,		0,		0,		0,		0		},	// StartElement
-			{	0,		0,		1,		1,		1,		0,		0,		0,		0		},	// SurrogateCharEntity
-			{	0,		0,		1,		1,		1,		0,		0,		0,		0		},	// Whitespace
-			{	0,		0,		1,		1,		1,		0,		0,		0,		0		},	// EncodedContent
-		};
         #endregion
     }
 }

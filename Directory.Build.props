@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <RuntimeMinimumNetFrameworkTitle>.Net Framework 4.6.2</RuntimeMinimumNetFrameworkTitle>
+    <RuntimeMinimumNetFrameworkVersion>net462</RuntimeMinimumNetFrameworkVersion>
+
+    <RuntimeNetFrameworkTitle>.Net Framework 4.8</RuntimeNetFrameworkTitle>
+    <RuntimeNetFrameworkVersion>net48</RuntimeNetFrameworkVersion>
+
+    <RuntimeMinimumNetCoreTitle>.Net 8.0</RuntimeMinimumNetCoreTitle>
+    <RuntimeMinimumNetCoreVersion>net8.0</RuntimeMinimumNetCoreVersion>
+
+    <RuntimeOldNetCoreTitle>.Net 9.0</RuntimeOldNetCoreTitle>
+    <RuntimeOldNetCoreVersion>net9.0</RuntimeOldNetCoreVersion>
+
+    <RuntimeNetCoreTitle>.Net 10.0</RuntimeNetCoreTitle>
+    <RuntimeNetCoreVersion>net10.0</RuntimeNetCoreVersion>
+
+    <RuntimeNetStandardTitle>.Net Standard 2.0</RuntimeNetStandardTitle>
+    <RuntimeNetStandardVersion>netstandard2.0</RuntimeNetStandardVersion>
+  </PropertyGroup>
+</Project>

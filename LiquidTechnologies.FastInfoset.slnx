@@ -1,0 +1,4 @@
+﻿<Solution>
+  <Project Path="LiquidTechnologies.FastInfoset\LiquidTechnologies.FastInfoset.csproj" />
+  <Project Path="LiquidTechnologies.FastInfoset.NUnit\LiquidTechnologies.FastInfoset.NUnit.csproj" />
+</Solution>
