@@ -6,7 +6,7 @@
     <Nullable Condition="'$(TargetFramework)' == '$(RuntimeNetCoreVersion)'">enable</Nullable>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>LiquidOpenSourcePublicKey.snk</AssemblyOriginatorKeyFile>
-    <Version>2.0.1/Version>
+    <Version>2.0.1</Version>
     <AssemblyVersion>2.0.1.0</AssemblyVersion>
     <FileVersion>2.0.1.0</FileVersion>
     <Authors>Liquid Technologies Ltd</Authors>
