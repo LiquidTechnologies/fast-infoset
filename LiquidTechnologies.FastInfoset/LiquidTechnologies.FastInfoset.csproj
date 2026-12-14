@@ -6,9 +6,9 @@
     <Nullable Condition="'$(TargetFramework)' == '$(RuntimeNetCoreVersion)'">enable</Nullable>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>LiquidOpenSourcePublicKey.snk</AssemblyOriginatorKeyFile>
-    <Version>2.0.0</Version>
-    <AssemblyVersion>2.0.0.0</AssemblyVersion>
-    <FileVersion>2.0.0.0</FileVersion>
+    <Version>2.0.1/Version>
+    <AssemblyVersion>2.0.1.0</AssemblyVersion>
+    <FileVersion>2.0.1.0</FileVersion>
     <Authors>Liquid Technologies Ltd</Authors>
     <Company>Liquid Technologies Ltd</Company>
     <Copyright>Copyright © 2001-2026 Liquid Technologies Limited. All rights reserved.</Copyright>
@@ -32,7 +32,7 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Product>Liquid Fast Infoset</Product>
-    <AssemblyInformationalVersion>2.0.0.0</AssemblyInformationalVersion>
+    <AssemblyInformationalVersion>2.0.1.0</AssemblyInformationalVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TargetFramework)'=='$(RuntimeNetFrameworkVersion)'">
     <AssemblyTitle>Liquid Technologies - Fast Infoset for $(RuntimeNetFrameworkTitle)</AssemblyTitle>
