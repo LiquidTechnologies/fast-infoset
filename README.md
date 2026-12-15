@@ -23,3 +23,20 @@ See [LICENSING.md](https://github.com/LiquidTechnologies/fast-infoset/blob/maste
 
 For product and commercial licensing details please contact us:
 https://www.liquid-technologies.com
+
+## About Liquid Technologies
+
+xerces-dotnet is maintained by [Liquid Technologies](https://www.liquid-technologies.com/), which
+makes tools for developers working with XML, JSON, data integration and web services:
+
+- [Liquid Studio](https://www.liquid-technologies.com/xml-studio): editors for XML, XML Schema, JSON
+  and JSON Schema, XSLT and XQuery debuggers, and web API and web service tools.
+- [Liquid Data Mapper](https://www.liquid-technologies.com/data-mapper): graphical data
+  transformation between XML, JSON, Excel, databases and web services.
+- [Liquid XML Objects](https://www.liquid-technologies.com/xml-objects): generates C# and Visual
+  Basic .NET classes from an XML Schema.
+- [Liquid XML Data Binder](https://www.liquid-technologies.com/xml-data-binder): generates C++, Java
+  and VB6 classes from an XML Schema.
+
+See [About us](https://www.liquid-technologies.com/about-us) for more about the company, or
+[contact us](https://www.liquid-technologies.com/contact-us) with questions about the products.
