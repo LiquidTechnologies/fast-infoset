@@ -58,6 +58,13 @@ namespace LiquidTechnologies.FastInfoset
             alphabet.TableIndex = RESTRICTED_ALPHABET_DATE_TIME;
             _restrictedAlphabets[++_restrictedAlphabetTop] = alphabet;
         }
+
+        internal FIRestrictedAlphabetManager(FIRestrictedAlphabetManager other)
+        {
+            // an independent copy, the alphabets themselves don't change so they can be shared
+            _restrictedAlphabets = (FIRestrictedAlphabet[])other._restrictedAlphabets.Clone();
+            _restrictedAlphabetTop = other._restrictedAlphabetTop;
+        }
         #endregion
 
         #region Internal Interface

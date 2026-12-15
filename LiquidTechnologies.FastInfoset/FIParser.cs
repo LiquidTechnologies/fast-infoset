@@ -271,6 +271,22 @@ namespace LiquidTechnologies.FastInfoset
             {
                 // read next child
                 byte val = Move();
+
+                // A document type declaration (identifier '110001xx') isn't reported, so move on to the item after it
+                while ((_depth == 0) && ((val >> 2) == 0x31))
+                {
+                    DocumentTypeDeclarationBit7();
+                    val = Move();
+                }
+
+                // An unexpanded entity reference (identifier '110010xx') isn't reported either
+                // TODO: return Entity Node
+                while ((_depth > 0) && ((val >> 2) == 0x32))
+                {
+                    UnexpandedEntityReferenceBit7();
+                    val = Move();
+                }
+
                 if (val != FIConsts.FI_TERMINATOR)
                 {
                     if (val == FIConsts.FI_DOUBLE_TERMINATOR)
@@ -292,9 +308,6 @@ namespace LiquidTechnologies.FastInfoset
                             else if (val == 0xE2)
                                 // identifier '11100010'
                                 Comment();
-                            else if ((val >> 2) == 0x31)
-                                // identifier '110001xx'
-                                DocumentTypeDeclarationBit7();
                             else if ((val == FIConsts.FI_TERMINATOR) || (val == FIConsts.FI_DOUBLE_TERMINATOR))
                                 // End of File
                                 _currentNode = null;
@@ -330,7 +343,8 @@ namespace LiquidTechnologies.FastInfoset
         private void AdditionalData()
         {
             // get number of additional-datum...and ignore them
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 // ignore id
                 // string val = NonEmptyOctetString(NonEmptyOctetStringBit2Length());
@@ -424,7 +438,8 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get number of restricted-alphabets
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
@@ -438,7 +453,8 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get number of encoding-algorithms
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
@@ -454,7 +470,8 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get number of prefixes
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
@@ -468,7 +485,8 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get number of namespace-names
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
@@ -482,7 +500,8 @@ namespace LiquidTechnologies.FastInfoset
             // get number of local-names
             ThrowIfNoVocabulary();
 
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
@@ -496,7 +515,8 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get number of other-ncnames
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
@@ -508,7 +528,8 @@ namespace LiquidTechnologies.FastInfoset
         private void OtherURIs()
         {
             // get number of other-uris...and ignore them
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
@@ -522,8 +543,10 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get attribute-values
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
+                Move();
                 EncodedCharacterStringBit3();
                 _vocabulary.AddAttributeValue(LastString);
             }
@@ -535,8 +558,10 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get content-character-chunks
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
+                Move();
                 EncodedCharacterStringBit3();
                 _vocabulary.AddContentCharacterChunk(LastString);
             }
@@ -548,8 +573,10 @@ namespace LiquidTechnologies.FastInfoset
             ThrowIfNoVocabulary();
 
             // get other-strings
-            for (int item = 0; item < LengthOfSequence(); item++)
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
+                Move();
                 EncodedCharacterStringBit3();
                 _vocabulary.AddOtherString(LastString);
             }
@@ -558,23 +585,65 @@ namespace LiquidTechnologies.FastInfoset
         // C.2.5.5
         private void ElementNameSurrogates()
         {
-            // get number of element-name-surrogates...and ignore them
-            for (int item = 0; item < LengthOfSequence(); item++)
+            ThrowIfNoVocabulary();
+
+            // get number of element-name-surrogates
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
-                NonIdentifyingStringOrIndexBit1();
-                // _vocabulary.AddElementNameSurrogate(val);
+                _vocabulary.AddElement(NameSurrogate());
             }
         }
 
         // C.2.5.5
         private void AttributeNameSurrogates()
         {
-            // get number of attribute-name-surrogates...and ignore them
-            for (int item = 0; item < LengthOfSequence(); item++)
+            ThrowIfNoVocabulary();
+
+            // get number of attribute-name-surrogates
+            int count = LengthOfSequence();
+            for (int item = 0; item < count; item++)
             {
-                NonIdentifyingStringOrIndexBit1();
-                // _vocabulary.AddAttributeNameSurrogate(val);
+                _vocabulary.AddAttribute(NameSurrogate());
             }
+        }
+
+        // C.16
+        //	NameSurrogate ::= SEQUENCE {
+        //		prefix-string-index             INTEGER(1..one-meg) OPTIONAL,
+        //		namespace-name-string-index     INTEGER(1..one-meg) OPTIONAL,
+        //		local-name-string-index         INTEGER(1..one-meg) }
+        private QualifiedName NameSurrogate()
+        {
+            ThrowIfNoVocabulary();
+
+            // '000000' padding, then whether there is a prefix and a namespace
+            byte flags = Move();
+            bool hasPrefix = ((flags & 0x02) != 0);
+            bool hasNamespaceName = ((flags & 0x01) != 0);
+
+            if (hasPrefix && !hasNamespaceName)
+                throw new LtFastInfosetException("Failed to parse FastInfoset. Invalid name surrogate, Prefix without Namespace.");
+
+            string prefix = string.Empty;
+            string ns = string.Empty;
+
+            if (hasPrefix)
+            {
+                Move();
+                prefix = _vocabulary.PrefixName(Integer1To2pw20Bit2() - 1);
+            }
+
+            if (hasNamespaceName)
+            {
+                Move();
+                ns = _vocabulary.NamespaceName(Integer1To2pw20Bit2() - 1);
+            }
+
+            Move();
+            QualifiedName qname = new QualifiedName();
+            qname.Init(prefix, ns, _vocabulary.LocalName(Integer1To2pw20Bit2() - 1));
+            return qname;
         }
         #endregion
 
@@ -614,7 +683,8 @@ namespace LiquidTechnologies.FastInfoset
         // C.2.10
         private void Version()
         {
-            NonIdentifyingStringOrIndexBit1();
+            // ignore the value, but it can be added to the vocabulary
+            OtherString();
         }
         #endregion
 
@@ -727,14 +797,6 @@ namespace LiquidTechnologies.FastInfoset
                 // comment identifier '11100010'
                 Comment();
             }
-            else if ((_lastByte >> 2) == 0x32)
-            {
-                // unexpanded-entity-reference identifier '110010xx'
-                UnexpandedEntityReferenceBit7();
-
-                // TODO: return Entity Node
-                ReadElementChild();
-            }
             else
                 throw new LtFastInfosetException("Failed to parse FastInfoset. Invalid Encoding of Element type.");
 
@@ -787,30 +849,10 @@ namespace LiquidTechnologies.FastInfoset
         //						-- OTHER STRING category -- }
         private void ProcessingInstruction()
         {
-            ThrowIfNoVocabulary();
             ThrowIfNoCurrentNode();
 
-            string target;
-            string content;
-
-            // read target (a literal identifying string is always added to the table [X.891 C.13])
-            if (IdentifyingStringOrIndex() == EnumStringOrIndex.isoiIndex)
-                target = _vocabulary.OtherNCName(_lastValue - 1);
-            else
-            {
-                target = LastNameString;
-                _vocabulary.AddOtherNCName(target);
-            }
-
-            // read content
-            if (NonIdentifyingStringOrIndexBit1() == EnumStringOrIndex.isoiIndex)
-                content = (_lastValue > 0) ? _vocabulary.OtherString(_lastValue - 1) : string.Empty;
-            else
-            {
-                content = LastString;
-                if (_addToTable)
-                    _vocabulary.AddOtherString(content);
-            }
+            string target = OtherNCName();
+            string content = OtherString();
 
             if (target == "xml")
                 _currentNode.Init(XmlNodeType.XmlDeclaration, _depth, target, content);
@@ -833,7 +875,7 @@ namespace LiquidTechnologies.FastInfoset
             bool bHasPublicIdentifier = ((_lastByte & 0x01) != 0);
 
             // read name
-            IdentifyingStringOrIndex();
+            OtherNCName();
             // read optional system-identifier
             if (bHasSystemIdentifier)
                 IdentifyingStringOrIndex();
@@ -875,22 +917,9 @@ namespace LiquidTechnologies.FastInfoset
         //		content     NonIdentifyingStringOrIndex -- OTHER STRING category --}
         private void Comment()
         {
-            ThrowIfNoVocabulary();
             ThrowIfNoCurrentNode();
 
-            if (NonIdentifyingStringOrIndexBit1() == EnumStringOrIndex.isoiIndex)
-            {
-                _currentNode.Init(XmlNodeType.Comment, _depth, string.Empty, Convert.ToString(_vocabulary.OtherString(_lastValue - 1)));
-            }
-            else
-            {
-                string commentVal = LastString;
-
-                if (_addToTable)
-                    _vocabulary.AddOtherString(commentVal);
-
-                _currentNode.Init(XmlNodeType.Comment, _depth, string.Empty, commentVal);
-            }
+            _currentNode.Init(XmlNodeType.Comment, _depth, string.Empty, OtherString());
         }
 
         // C.9
@@ -903,6 +932,8 @@ namespace LiquidTechnologies.FastInfoset
         //			ProcessingInstruction }
         private void DocumentTypeDeclarationBit7()
         {
+            ThrowIfNoCurrentNode();
+
             bool bHasSystemIdentifier = ((_lastByte & 0x02) != 0);
             bool bHasPublicIdentifier = ((_lastByte & 0x01) != 0);
 
@@ -912,10 +943,50 @@ namespace LiquidTechnologies.FastInfoset
             // read optional public-identifier
             if (bHasPublicIdentifier)
                 IdentifyingStringOrIndex();
+
+            // read the processing instructions, up to the terminator '11110000'
+            while (Move() != FIConsts.FI_TERMINATOR)
+            {
+                if (_lastByte != 0xE1)
+                    throw new LtFastInfosetException("Failed to parse FastInfoset. Invalid Document Type Declaration.");
+
+                // this adds its strings to the vocabulary, but the node isn't reported
+                ProcessingInstruction();
+                _currentNode.Init();
+            }
         }
         #endregion
 
         #region Helper Parser Methods
+        // Reads an IdentifyingStringOrIndex in the OTHER NCNAME category.
+        // A literal identifying string is always added to the table [X.891 C.13]
+        private string OtherNCName()
+        {
+            ThrowIfNoVocabulary();
+
+            if (IdentifyingStringOrIndex() == EnumStringOrIndex.isoiIndex)
+                return _vocabulary.OtherNCName(_lastValue - 1);
+
+            string name = LastNameString;
+            _vocabulary.AddOtherNCName(name);
+            return name;
+        }
+
+        // Reads a NonIdentifyingStringOrIndex in the OTHER STRING category
+        private string OtherString()
+        {
+            ThrowIfNoVocabulary();
+
+            // index 0 is an empty string, which isn't in the table
+            if (NonIdentifyingStringOrIndexBit1() == EnumStringOrIndex.isoiIndex)
+                return (_lastValue > 0) ? _vocabulary.OtherString(_lastValue - 1) : string.Empty;
+
+            string value = LastString;
+            if (_addToTable)
+                _vocabulary.AddOtherString(value);
+            return value;
+        }
+
         // C.10
         //	UnparsedEntity ::= SEQUENCE {
         //		name                 IdentifyingStringOrIndex
@@ -931,14 +1002,14 @@ namespace LiquidTechnologies.FastInfoset
             bool bHasPublicIdentifier = ((_lastByte & 0x01) != 0);
 
             // read name
-            IdentifyingStringOrIndex();
+            OtherNCName();
             // read system-identifier
             IdentifyingStringOrIndex();
             // read optional public-identifier
             if (bHasPublicIdentifier)
                 IdentifyingStringOrIndex();
             // read notation-name
-            IdentifyingStringOrIndex();
+            OtherNCName();
         }
 
         // C.11
@@ -955,7 +1026,7 @@ namespace LiquidTechnologies.FastInfoset
             bool bHasPublicIdentifier = ((_lastByte & 0x01) != 0);
 
             // read name
-            IdentifyingStringOrIndex();
+            OtherNCName();
             // read optional system-identifier
             if (bHasSystemIdentifier)
                 IdentifyingStringOrIndex();

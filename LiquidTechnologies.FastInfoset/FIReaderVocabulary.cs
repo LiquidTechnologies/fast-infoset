@@ -66,7 +66,8 @@ namespace LiquidTechnologies.FastInfoset
         {
             // copy constructor
             _encodingAlgorithmManager = vocab._encodingAlgorithmManager;
-            _restrictedAlphabetManager = vocab._restrictedAlphabetManager;
+            // a document can add its own alphabets, which must not change the vocabulary we are copying
+            _restrictedAlphabetManager = new FIRestrictedAlphabetManager(vocab._restrictedAlphabetManager);
 
             _attributeNames = new List<QualifiedName>(vocab._attributeNames);
             _attributeValues = new List<string>(vocab._attributeValues);

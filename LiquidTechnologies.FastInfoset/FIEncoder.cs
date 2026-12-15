@@ -862,8 +862,8 @@ namespace LiquidTechnologies.FastInfoset
             }
             else
             {
-                // 526368 to 2^20
-                int add = val - 526368;
+                // 526369 to 2^20
+                int add = val - 526369;
                 _output.WriteByte((byte)(byCurrent | 0x30));
                 _output.WriteByte((byte)((add >> 16) & 0x0F));
                 _output.WriteByte((byte)(add >> 8));
