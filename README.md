@@ -26,7 +26,7 @@ https://www.liquid-technologies.com
 
 ## About Liquid Technologies
 
-xerces-dotnet is maintained by [Liquid Technologies](https://www.liquid-technologies.com/), which
+fast-infoset is maintained by [Liquid Technologies](https://www.liquid-technologies.com/), which
 makes tools for developers working with XML, JSON, data integration and web services:
 
 - [Liquid Studio](https://www.liquid-technologies.com/xml-studio): editors for XML, XML Schema, JSON
