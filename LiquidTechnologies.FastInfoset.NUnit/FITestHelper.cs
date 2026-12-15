@@ -90,6 +90,24 @@ namespace LiquidTechnologies.FastInfoset.NUnit
             return copy.OuterXml;
         }
 
+        /// <summary>
+        /// <see cref="Normalize"/>, with the namespace declarations first and the attributes of each element sorted, as
+        /// their order has no meaning.
+        /// </summary>
+        public static string NormalizeOrder(XmlDocument doc)
+        {
+            XmlDocument copy = (XmlDocument)doc.CloneNode(true);
+            foreach (XmlElement e in copy.SelectNodes("//*")!)
+            {
+                List<XmlAttribute> attributes = e.Attributes.Cast<XmlAttribute>()
+                    .OrderBy(a => a.NamespaceURI == "http://www.w3.org/2000/xmlns/" ? 0 : 1).ThenBy(a => a.Name, StringComparer.Ordinal).ToList();
+                e.Attributes.RemoveAll();
+                foreach (XmlAttribute attribute in attributes)
+                    e.Attributes.Append(attribute);
+            }
+            return Normalize(copy);
+        }
+
         public static string ToHex(byte[] data, int count)
         {
             StringBuilder sb = new StringBuilder();

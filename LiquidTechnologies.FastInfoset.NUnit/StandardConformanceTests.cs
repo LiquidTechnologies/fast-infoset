@@ -172,7 +172,7 @@ namespace LiquidTechnologies.FastInfoset.NUnit
                 w.WriteEndElement();
                 w.WriteEndElement();
             });
-            Assert.That(ReadNodes(data), Is.EqualTo(new[] { "Element a [urn:x]", "Element b [] xmlns=", "EndElement b", "EndElement a" }));
+            Assert.That(ReadNodes(data), Is.EqualTo(new[] { "Element a [urn:x] xmlns=urn:x", "Element b [] xmlns=", "EndElement b", "EndElement a" }));
         }
 
         [Test]
@@ -225,9 +225,8 @@ namespace LiquidTechnologies.FastInfoset.NUnit
         }
 
         [Test]
-        public void EncodedAttributesOnOneElementKeepTheirOwnAlgorithm()
+        public void EncodedAttributesOnOneElementKeepTheirOwnValue()
         {
-            // each attribute is written when the element is, so they must not share one encoding algorithm object
             byte[] data = FITestHelper.Write(w =>
             {
                 w.WriteStartElement("a");
@@ -235,11 +234,124 @@ namespace LiquidTechnologies.FastInfoset.NUnit
                 w.WriteBase64(new byte[] { 1, 2, 3 }, 0, 3);
                 w.WriteEndAttribute();
                 w.WriteStartAttribute("y");
-                w.WriteCData("text");
+                w.WriteRestrictedAlphabetString("12", 1);
+                w.WriteEndAttribute();
+                w.WriteStartAttribute("z");
+                w.WriteBase64(new byte[] { 4, 5, 6 }, 0, 3);
                 w.WriteEndAttribute();
                 w.WriteEndElement();
             });
-            Assert.That(ReadNodes(data), Is.EqualTo(new[] { "Element a [] x=AQID y=text", "EndElement a" }));
+            Assert.That(ReadNodes(data), Is.EqualTo(new[] { "Element a [] x=AQID y=12 z=BAUG", "EndElement a" }));
+        }
+
+        [Test]
+        public void CDataInAnAttributeIsWrittenAsText()
+        {
+            // the "cdata" encoding algorithm is only for CDATA sections [X.891 Section 10.11.3]
+            byte[] cdata = FITestHelper.Write(w =>
+            {
+                w.WriteStartElement("a");
+                w.WriteStartAttribute("x");
+                w.WriteString("1");
+                w.WriteCData("<2>");
+                w.WriteEndAttribute();
+                w.WriteEndElement();
+            });
+            byte[] text = FITestHelper.Write(w =>
+            {
+                w.WriteStartElement("a");
+                w.WriteAttributeString("x", "1<2>");
+                w.WriteEndElement();
+            });
+            Assert.That(cdata, Is.EqualTo(text));
+        }
+
+        private static IEnumerable<TestCaseData> ValuesInPieces()
+        {
+            TestCaseData Case(string name, string expected, Action<XmlWriter> body) => new TestCaseData(expected, body).SetArgDisplayNames(name);
+            byte[] bytes = { 1, 2, 3, 4, 5, 6, 7, 8 };
+
+            yield return Case("base64 3+3", "AQIDBAUG", w => { w.WriteBase64(bytes, 0, 3); w.WriteBase64(bytes, 3, 3); });
+            yield return Case("base64 1+1", "AQI=", w => { w.WriteBase64(bytes, 0, 1); w.WriteBase64(bytes, 1, 1); });
+            yield return Case("base64 4+0+3+1", "AQIDBAUGBwg=", w => { w.WriteBase64(bytes, 0, 4); w.WriteBase64(bytes, 0, 0); w.WriteBase64(bytes, 4, 3); w.WriteBase64(bytes, 7, 1); });
+            yield return Case("text, base64", "tAQID", w => { w.WriteString("t"); w.WriteBase64(bytes, 0, 3); });
+            yield return Case("base64, text", "AQ==t", w => { w.WriteBase64(bytes, 0, 1); w.WriteString("t"); });
+            yield return Case("base64, text, base64", "AQ==tAg==", w => { w.WriteBase64(bytes, 0, 1); w.WriteString("t"); w.WriteBase64(bytes, 1, 1); });
+            yield return Case("text, text", "tu", w => { w.WriteString("t"); w.WriteString("u"); });
+            yield return Case("empty text, base64", "AQID", w => { w.WriteString(""); w.WriteBase64(bytes, 0, 3); });
+        }
+
+        [TestCaseSource(nameof(ValuesInPieces))]
+        public void AttributeValueWrittenInPieces(string expected, Action<XmlWriter> body)
+        {
+            void WriteAttribute(XmlWriter w)
+            {
+                w.WriteStartElement("a");
+                w.WriteStartAttribute("x");
+                body(w);
+                w.WriteEndAttribute();
+                w.WriteEndElement();
+            }
+
+            Assert.That(FITestHelper.Decode(FITestHelper.Write(WriteAttribute)).DocumentElement!.GetAttribute("x"), Is.EqualTo(expected));
+            Assert.That(WriteXml(WriteAttribute).DocumentElement!.GetAttribute("x"), Is.EqualTo(expected), "XmlWriter.Create");
+        }
+
+        [TestCaseSource(nameof(ValuesInPieces))]
+        public void ContentWrittenInPieces(string expected, Action<XmlWriter> body)
+        {
+            void WriteContent(XmlWriter w)
+            {
+                w.WriteStartElement("a");
+                body(w);
+                w.WriteStartElement("b");
+                body(w);
+                w.WriteEndElement();
+                body(w);
+                w.WriteComment("c");
+                w.WriteEndElement();
+            }
+
+            string xml = $"<a>{expected}<b>{expected}</b>{expected}<!--c--></a>";
+            Assert.That(FITestHelper.Decode(FITestHelper.Write(WriteContent)).OuterXml, Is.EqualTo(xml));
+            Assert.That(WriteXml(WriteContent).OuterXml, Is.EqualTo(xml), "XmlWriter.Create");
+        }
+
+        private static XmlDocument WriteXml(Action<XmlWriter> body)
+        {
+            StringWriter text = new StringWriter();
+            using (XmlWriter writer = XmlWriter.Create(text, new XmlWriterSettings { OmitXmlDeclaration = true }))
+                body(writer);
+            return FITestHelper.LoadXml(text.ToString());
+        }
+
+        [Test]
+        public void RestrictedAlphabetAndTextInOneAttribute()
+        {
+            byte[] data = FITestHelper.Write(w =>
+            {
+                w.WriteStartElement("a");
+                w.WriteStartAttribute("x");
+                w.WriteRestrictedAlphabetString("12", 1);
+                w.WriteRestrictedAlphabetString("34", 1);
+                w.WriteString("t");
+                w.WriteEndAttribute();
+                w.WriteEndElement();
+            });
+            Assert.That(ReadNodes(data), Is.EqualTo(new[] { "Element a [] x=1234t", "EndElement a" }));
+        }
+
+        [Test]
+        public void OneBase64ValueIsOneChunk()
+        {
+            byte[] data = FITestHelper.Write(w =>
+            {
+                w.WriteStartElement("a");
+                w.WriteBase64(new byte[] { 1, 2, 3, 4 }, 0, 4);
+                w.WriteEndElement();
+            });
+            // character chunk with encoding algorithm 2 and 4 octets [X.891 Sections C.15, C.20 and C.24]
+            Assert.That(BitConverter.ToString(data), Does.EndWith("-8C-06-01-01-02-03-04-FF"));
         }
 
         [Test]

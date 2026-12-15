@@ -291,7 +291,9 @@ namespace LiquidTechnologies.FastInfoset
             internal void Init(string? prefix, string? ns, string localName)
             {
                 index = -1;
-                qname.Init(prefix, ns, localName);
+
+                // "" and null both mean absent, and must give the same entry in the name tables
+                qname.Init(string.IsNullOrEmpty(prefix) ? null : prefix, string.IsNullOrEmpty(ns) ? null : ns, localName);
             }
 
             internal QualifiedName qname;

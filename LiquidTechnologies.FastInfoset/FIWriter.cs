@@ -416,7 +416,7 @@ namespace LiquidTechnologies.FastInfoset
                 byte[] tempBuffer = new byte[count];
                 Buffer.BlockCopy(buffer, index, tempBuffer, 0, count);
 
-                _internalWriter.WriteEncodedData(InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.Base64Encoding), tempBuffer);
+                _internalWriter.WriteBase64(tempBuffer);
 
                 UpdateState(FIItemType.Content);
             }
@@ -429,6 +429,7 @@ namespace LiquidTechnologies.FastInfoset
 
         /// <summary>
         /// Writes out the specified string using the built-in "cdata" encoding algorithm [X.891 Section 10.11].
+        /// In an attribute, it is written as text.
         /// </summary>
         /// <param name="text">Text to encode.</param>
         /// <exception cref="InvalidOperationException">The <see cref="WriteState"/> is invalid for this operation.</exception>
@@ -438,7 +439,7 @@ namespace LiquidTechnologies.FastInfoset
             {
                 ValidateState(FIItemType.Content);
 
-                _internalWriter.WriteEncodedData(InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.CDataEncoding), text ?? "");
+                _internalWriter.WriteCData(text ?? "");
 
                 UpdateState(FIItemType.Content);
             }

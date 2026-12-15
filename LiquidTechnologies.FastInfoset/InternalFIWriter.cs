@@ -34,7 +34,9 @@ namespace LiquidTechnologies.FastInfoset
         private bool _hasElement;
         private FIEncoder.FIAttribute _attribute;
         private bool _hasAttribute;
-        private string? _prefixForXmlNs = null;
+        private byte[]? _pendingBase64 = null; // base64 content not written yet, as the next call may continue it
+        private bool _isElementNamespaceUnspecified;
+        private string _prefixForXmlNs = string.Empty;
         private bool _isNamespaceAttribute;
 
         #endregion
@@ -82,10 +84,8 @@ namespace LiquidTechnologies.FastInfoset
 
             string? prefix = _namespaceManager.FindPrefix(ns);
 
-            if ((prefix == null) && (ns == _namespaceManager.DefaultNamespace))
-            {
+            if ((prefix == null) && (ns == _namespaceManager.LookupNamespace(string.Empty)))
                 prefix = string.Empty;
-            }
 
             return prefix;
         }
@@ -119,9 +119,34 @@ namespace LiquidTechnologies.FastInfoset
         {
             FlushElement();
 
+            _namespaceManager.PushScope();
+
+            if ((ns == null) && !string.IsNullOrEmpty(prefix))
+                ns = _namespaceManager.LookupNamespace(prefix!) ?? throw new LtFastInfosetException($"Undefined Namespace for Prefix '{prefix}'");
+
+            // with no prefix or namespace, the element is in the default namespace when its start tag is complete
+            // (see FlushElement), as it may have an xmlns attribute
+            _isElementNamespaceUnspecified = (ns == null);
+
+            if (ns == null)
+                prefix = null;
+            else if ((ns == FIConsts.FI_DEFAULT_NAMESPACE) || (prefix == FIConsts.FI_DEFAULT_PREFIX))
+            {
+                ThrowIfNotXmlNamespace(ns);
+                prefix = FIConsts.FI_DEFAULT_PREFIX;
+            }
+            else
+            {
+                if (ns.Length == 0)
+                    prefix = string.Empty; // a name can't have a prefix without a namespace [X.891 Section 7.16.6]
+                else if (prefix == null)
+                    prefix = (_namespaceManager.LookupNamespace(string.Empty) == ns) ? string.Empty : (_namespaceManager.FindPrefix(ns) ?? string.Empty);
+
+                _namespaceManager.UseNamespace(prefix, ns);
+            }
+
             _element.Init(prefix, ns, localName);
             _hasElement = true;
-            _namespaceManager.PushStack(prefix, ns, localName);
         }
 
         internal void WriteEndElement()
@@ -129,6 +154,7 @@ namespace LiquidTechnologies.FastInfoset
             FlushElement();
 
             _encoder.WriteEndElement();
+            _namespaceManager.PopScope();
         }
         #endregion
 
@@ -137,7 +163,7 @@ namespace LiquidTechnologies.FastInfoset
         {
             Debug.Assert(_element != null);
 
-            _prefixForXmlNs = null;
+            _prefixForXmlNs = string.Empty;
             _isNamespaceAttribute = false;
 
             if ((prefix != null) && (prefix.Length == 0))
@@ -146,55 +172,61 @@ namespace LiquidTechnologies.FastInfoset
             if (((ns == FIConsts.FI_XML_NAMESPACE) && (prefix == null)) && (localName != FIConsts.FI_XML_NAMESPACE_NAME))
                 prefix = FIConsts.FI_XML_NAMESPACE_NAME;
 
-            if (prefix != FIConsts.FI_DEFAULT_PREFIX)
+            if ((prefix == FIConsts.FI_DEFAULT_PREFIX) || (ns == FIConsts.FI_DEFAULT_NAMESPACE))
             {
-                if (prefix == FIConsts.FI_XML_NAMESPACE_NAME)
+                // the xml prefix is built in, so it doesn't need a declaration
+                if (!string.IsNullOrEmpty(ns))
+                    ThrowIfNotXmlNamespace(ns!);
+
+                prefix = FIConsts.FI_DEFAULT_PREFIX;
+                ns = FIConsts.FI_DEFAULT_NAMESPACE;
+            }
+            else if (prefix == FIConsts.FI_XML_NAMESPACE_NAME)
+            {
+                if ((FIConsts.FI_XML_NAMESPACE != ns) && (ns != null))
+                    throw new LtFastInfosetException("Reserved Namespace: " + FIConsts.FI_XML_NAMESPACE);
+
+                if ((localName == null) || (localName.Length == 0))
                 {
-                    if ((FIConsts.FI_XML_NAMESPACE != ns) && (ns != null))
-                        throw new LtFastInfosetException("Reserved Namespace: " + FIConsts.FI_XML_NAMESPACE);
-
-                    if ((localName == null) || (localName.Length == 0))
-                    {
-                        localName = prefix;
-                        prefix = null;
-                        _prefixForXmlNs = null;
-                    }
-                    else
-                        _prefixForXmlNs = localName;
-
-                    _isNamespaceAttribute = true;
+                    localName = prefix;
+                    prefix = null;
                 }
-                else if ((prefix == null) && (localName == FIConsts.FI_XML_NAMESPACE_NAME))
-                {
-                    if ((FIConsts.FI_XML_NAMESPACE != ns) && (ns != null))
-                        throw new LtFastInfosetException("Reserved Namespace: " + FIConsts.FI_XML_NAMESPACE);
+                else if (localName != FIConsts.FI_XML_NAMESPACE_NAME)
+                    _prefixForXmlNs = localName;
 
-                    _isNamespaceAttribute = true;
-                    _prefixForXmlNs = null;
-                }
-                else if (ns == null)
+                _isNamespaceAttribute = true;
+            }
+            else if ((prefix == null) && (localName == FIConsts.FI_XML_NAMESPACE_NAME))
+            {
+                if ((FIConsts.FI_XML_NAMESPACE != ns) && (ns != null))
+                    throw new LtFastInfosetException("Reserved Namespace: " + FIConsts.FI_XML_NAMESPACE);
+
+                _isNamespaceAttribute = true;
+            }
+            else if (ns == null)
+            {
+                if (prefix != null)
                 {
-                    if ((prefix != null) && (_namespaceManager.LookupNamespace(prefix) == -1))
+                    ns = _namespaceManager.LookupNamespace(prefix);
+                    if (ns == null)
                         throw new LtFastInfosetException("Namespace required for Prefix: " + prefix);
-                }
-                else if (ns.Length == 0)
-                    prefix = string.Empty;
-                else
-                {
-                    if ((prefix != null) && (_namespaceManager.LookupNamespaceInCurrentScope(prefix) != -1))
-                        prefix = null;
 
-                    string? text = _namespaceManager.FindPrefix(ns);
-                    if ((text != null) && ((prefix == null) || (prefix == text)))
-                        prefix = text;
-                    else
-                    {
-                        if (prefix == null)
-                            prefix = _namespaceManager.GeneratePrefix();
-
-                        _namespaceManager.PushNamespace(prefix, ns);
-                    }
+                    _namespaceManager.UseNamespace(prefix, ns);
                 }
+            }
+            else if (ns.Length == 0)
+                prefix = null;
+            else
+            {
+                // use another prefix if this element already uses the given one for another namespace
+                if ((prefix != null) && !_namespaceManager.CanUseNamespace(prefix, ns))
+                    prefix = null;
+
+                // an attribute needs a prefix, as the default namespace doesn't apply to attributes
+                if (prefix == null)
+                    prefix = _namespaceManager.FindPrefix(ns) ?? _namespaceManager.GeneratePrefix();
+
+                _namespaceManager.UseNamespace(prefix, ns);
             }
 
             _attribute.Init(prefix, ns, localName);
@@ -207,15 +239,11 @@ namespace LiquidTechnologies.FastInfoset
 
             if (_isNamespaceAttribute)
             {
-                if (_attribute.qnameIndex.qname.localName == FIConsts.FI_XML_NAMESPACE_NAME)
-                {
-                    // an xmlns attribute with no content is xmlns=""
-                    if (_attribute.data == null)
-                        _namespaceManager.PushNamespace(_prefixForXmlNs, string.Empty);
-                    _element.DefaultNamespace = (_attribute.data as string) ?? string.Empty;
-                }
-                else
-                    _element.AddNamespaceAttribute(_attribute);
+                // an xmlns attribute with no content is xmlns=""
+                string ns = (_attribute.data as string) ?? string.Empty;
+
+                if (_namespaceManager.DeclareNamespace(_prefixForXmlNs, ns))
+                    AddNamespaceDeclaration(_prefixForXmlNs, ns);
             }
             else
                 _element.AddAttribute(_attribute);
@@ -230,21 +258,52 @@ namespace LiquidTechnologies.FastInfoset
             Debug.Assert(text != null);
 
             if (_hasAttribute)
-            {
-                // save attribute value until we know if its a namespace (see WriteEndAttribute)
-                if (_attribute.data == null)
-                    _attribute.data = text;
-                else
-                    _attribute.data += text;
-
-                if (_isNamespaceAttribute)
-                    _namespaceManager.PushNamespace(_prefixForXmlNs, text);
-            }
+                AppendToAttribute(null, text);
             else if (text.Length > 0)
             {
                 // empty text isn't written: a character chunk can't be empty [X.891 Section 7.7.4]
                 FlushElement();
                 _encoder.WriteCharacterChunk(text);
+            }
+        }
+
+        internal void WriteCData(string text)
+        {
+            // the "cdata" encoding algorithm is only for CDATA sections [X.891 Section 10.11.3], which an attribute can't have
+            if (_hasAttribute)
+                WriteContent(text);
+            else
+                WriteEncodedData(InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.CDataEncoding), text);
+        }
+
+        /// <summary>
+        /// Writes base64 data. As with any XmlWriter, consecutive calls write one value, so "AQI=" and not "AQ==Ag==".
+        /// </summary>
+        internal void WriteBase64(byte[] data)
+        {
+            FIEncoding base64 = InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.Base64Encoding);
+
+            if (_hasAttribute)
+            {
+                WriteEncodedData(base64, data);
+            }
+            else if (data.Length > 0)
+            {
+                byte[]? pending = _pendingBase64;
+                _pendingBase64 = null;
+                FlushElement();
+
+                if (pending != null)
+                {
+                    // only whole groups of 3 octets can be a chunk on their own; the rest goes with the new data
+                    int count = pending.Length - (pending.Length % 3);
+                    if (count > 0)
+                        _encoder.WriteCharacterChunk(base64, SubArray(pending, 0, count));
+
+                    data = Concat(SubArray(pending, count, pending.Length - count), data);
+                }
+
+                _pendingBase64 = data;
             }
         }
 
@@ -260,16 +319,9 @@ namespace LiquidTechnologies.FastInfoset
                     throw new LtFastInfosetException("Namespace Attribute value cannot be encoded");
 
                 if (isEmpty)
-                {
-                    // an empty value is written as an empty string, unless the attribute already has a value
-                    if (_attribute.data == null)
-                        _attribute.data = string.Empty;
-                    return;
-                }
-
-                // save attribute value until we know if its a namespace (see WriteEndAttribute)
-                _attribute.encoding = encoding;
-                _attribute.data = data;
+                    AppendToAttribute(null, string.Empty);
+                else
+                    AppendToAttribute(encoding, data);
             }
             else if (!isEmpty)
             {
@@ -307,9 +359,97 @@ namespace LiquidTechnologies.FastInfoset
 
             if (_hasElement)
             {
+                if (_isElementNamespaceUnspecified)
+                    _element.SetNamespace(_namespaceManager.LookupNamespace(string.Empty));
+
+                // declare the namespaces that the element and its attributes use, and the caller didn't declare: a name's
+                // namespace must be consistent with the namespace attributes [X.891 Section 11.3 c) and d)]
+                foreach (KeyValuePair<string, string> declaration in _namespaceManager.DeclareUsedNamespaces())
+                    AddNamespaceDeclaration(declaration.Key, declaration.Value);
+
                 _encoder.WriteElement(_element);
                 _hasElement = false;
             }
+
+            if (_pendingBase64 != null)
+            {
+                byte[] data = _pendingBase64;
+                _pendingBase64 = null;
+                _encoder.WriteCharacterChunk(InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.Base64Encoding), data);
+            }
+        }
+
+        /// <summary>
+        /// Adds to the value of the current attribute, which is written with its element. The encoding is null for text.
+        /// </summary>
+        private void AppendToAttribute(FIEncoding? encoding, object data)
+        {
+            bool isEmpty = (_attribute.data == null) || (_attribute.data is string value && value.Length == 0);
+
+            if (isEmpty)
+            {
+                _attribute.encoding = encoding;
+                _attribute.data = data;
+            }
+            else if (data is string text && text.Length == 0)
+            {
+                // nothing to add
+            }
+            else if ((_attribute.encoding == encoding) && (_attribute.data is string currentText) && (data is string newText))
+            {
+                // text, or text with the same restricted alphabet
+                _attribute.data = currentText + newText;
+            }
+            else if ((_attribute.encoding == encoding) && (_attribute.data is byte[] currentBytes) && (data is byte[] newBytes)
+                && (encoding == InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.Base64Encoding)))
+            {
+                _attribute.data = Concat(currentBytes, newBytes);
+            }
+            else
+            {
+                // an attribute value has one encoding, so a mixture is written as text
+                _attribute.data = ToText(_attribute.encoding, _attribute.data!) + ToText(encoding, data);
+                _attribute.encoding = null;
+            }
+        }
+
+        private static string ToText(FIEncoding? encoding, object data)
+        {
+            return (encoding == null) ? (string)data : encoding.Decode(encoding.Encode(data));
+        }
+
+        private static byte[] SubArray(byte[] data, int start, int count)
+        {
+            byte[] result = new byte[count];
+            Buffer.BlockCopy(data, start, result, 0, count);
+            return result;
+        }
+
+        private static byte[] Concat(byte[] first, byte[] second)
+        {
+            byte[] result = new byte[first.Length + second.Length];
+            Buffer.BlockCopy(first, 0, result, 0, first.Length);
+            Buffer.BlockCopy(second, 0, result, first.Length, second.Length);
+            return result;
+        }
+
+        private void AddNamespaceDeclaration(string prefix, string ns)
+        {
+            if (prefix.Length == 0)
+                _element.DefaultNamespace = ns;
+            else
+            {
+                FIEncoder.FIAttribute attribute = new FIEncoder.FIAttribute();
+                attribute.Init(FIConsts.FI_XML_NAMESPACE_NAME, FIConsts.FI_XML_NAMESPACE, prefix);
+                attribute.data = ns;
+                _element.AddNamespaceAttribute(attribute);
+            }
+        }
+
+        private static void ThrowIfNotXmlNamespace(string ns)
+        {
+            if (ns != FIConsts.FI_DEFAULT_NAMESPACE)
+                throw new LtFastInfosetException($"The prefix '{FIConsts.FI_DEFAULT_PREFIX}' can only be used for the namespace '{FIConsts.FI_DEFAULT_NAMESPACE}'");
         }
 
         [System.Diagnostics.CodeAnalysis.MemberNotNull("_encoder")]
@@ -322,183 +462,186 @@ namespace LiquidTechnologies.FastInfoset
         #endregion
 
         #region Inner Classes
+        /// <summary>
+        /// The namespaces in scope. Each element has a scope, with an entry for each prefix that it declares or uses.
+        /// The default namespace has the prefix "".
+        /// </summary>
         private class NamespaceManager
         {
             #region Member Variables
 
-            private const int NS_GROW_SIZE = 8;
-            private const int ELM_INIT_SIZE = 64; // exponential
-
-            private int _namespaceTop;
-            private NamespaceInfo[] _namespaceStack;
-            private int _elementTop;
-            private ElementInfo[] _elementStack;
+            private readonly List<NamespaceInfo> _namespaces = new List<NamespaceInfo>();
+            private readonly List<ScopeInfo> _scopes = new List<ScopeInfo>();
 
             #endregion
 
             internal NamespaceManager()
             {
-                _namespaceStack = new NamespaceInfo[NS_GROW_SIZE];
-                _namespaceTop = -1;
-
-                _elementStack = new ElementInfo[ELM_INIT_SIZE];
-                _elementTop = 0;
-                _elementStack[_elementTop].Init(-1);
+                // in scope for every document
+                PushScope();
+                _namespaces.Add(new NamespaceInfo(string.Empty, string.Empty, NamespaceState.Declared));
+                _namespaces.Add(new NamespaceInfo(FIConsts.FI_DEFAULT_PREFIX, FIConsts.FI_DEFAULT_NAMESPACE, NamespaceState.Declared));
             }
 
-            internal string DefaultNamespace
+            internal void PushScope()
             {
-                get { return _elementStack[_elementTop].defaultNamespace; }
+                _scopes.Add(new ScopeInfo(_namespaces.Count));
             }
 
-            internal string GeneratePrefix()
+            internal void PopScope()
             {
-                int num = _elementStack[_elementTop].prefixCount++ + 1;
-                return ("d" + _elementTop.ToString("d", CultureInfo.InvariantCulture) + "p" + num.ToString("d", CultureInfo.InvariantCulture));
+                int start = CurrentScope.start;
+                _namespaces.RemoveRange(start, _namespaces.Count - start);
+                _scopes.RemoveAt(_scopes.Count - 1);
             }
 
+            /// <summary>Returns the namespace of the prefix, or null if it isn't declared.</summary>
+            internal string? LookupNamespace(string prefix)
+            {
+                int index = IndexOf(prefix, 0);
+                return (index == -1) ? null : _namespaces[index].ns;
+            }
+
+            /// <summary>Returns a prefix (not the default namespace) for the namespace, or null if there isn't one.</summary>
             internal string? FindPrefix(string ns)
             {
-                for (int i = _namespaceTop; i >= 0; i--)
+                for (int i = _namespaces.Count - 1; i >= 0; i--)
                 {
-                    if ((_namespaceStack[i].ns == ns) && (LookupNamespace(_namespaceStack[i].prefix) == i))
-                        return _namespaceStack[i].prefix;
+                    // ignore a prefix that has another namespace in an inner scope
+                    if ((_namespaces[i].ns == ns) && (_namespaces[i].prefix.Length != 0) && (IndexOf(_namespaces[i].prefix, 0) == i))
+                        return _namespaces[i].prefix;
                 }
 
                 return null;
             }
 
-            internal int LookupNamespace(string prefix)
+            internal string GeneratePrefix()
             {
-                for (int i = _namespaceTop; i >= 0; i--)
+                string prefix;
+                do
                 {
-                    if (_namespaceStack[i].prefix == prefix)
-                        return i;
+                    int num = ++CurrentScope.prefixCount;
+                    prefix = "d" + (_scopes.Count - 1).ToString("d", CultureInfo.InvariantCulture) + "p" + num.ToString("d", CultureInfo.InvariantCulture);
                 }
+                while (LookupNamespace(prefix) != null);
 
-                return -1;
+                return prefix;
             }
 
-            internal int LookupNamespaceInCurrentScope(string prefix)
+            /// <summary>Returns false if the current element already uses the prefix for another namespace.</summary>
+            internal bool CanUseNamespace(string prefix, string ns)
             {
-                for (int i = _namespaceTop; i > _elementStack[_elementTop].prevNamespaceTop; i--)
-                {
-                    if (_namespaceStack[i].prefix == prefix)
-                        return i;
-                }
-
-                return -1;
+                int index = IndexOf(prefix, CurrentScope.start);
+                return (index == -1) || (_namespaces[index].ns == ns);
             }
 
-            internal void PushStack(string? prefix, string? ns, string localName)
+            /// <summary>The current element, or one of its attributes, uses the prefix for the namespace.</summary>
+            internal void UseNamespace(string prefix, string ns)
             {
-                if (_elementTop == (_elementStack.Length - 1))
-                {
-                    ElementInfo[] destinationArray = new ElementInfo[_elementStack.Length * 2];
-                    if (_elementTop > 0)
-                        Array.Copy(_elementStack, destinationArray, _elementTop + 1);
+                ThrowIfInvalid(prefix, ns);
 
-                    _elementStack = destinationArray;
-                }
-
-                _elementTop++;
-                _elementStack[_elementTop].Init(_namespaceTop);
-
-                _elementStack[_elementTop].defaultNamespace = _elementStack[_elementTop - 1].defaultNamespace;
-                _elementStack[_elementTop].defaultNamespaceDeclared = _elementStack[_elementTop - 1].defaultNamespaceDeclared;
-
-                if (ns == null)
+                if (IndexOf(prefix, CurrentScope.start) == -1)
                 {
-                    if (((prefix != null) && (prefix.Length != 0)) && (LookupNamespace(prefix) == -1))
-                        throw new LtFastInfosetException($"Undefined Namespace for Prefix '{prefix}'");
-                }
-                else if (prefix == null)
-                {
-                    string? text = FindPrefix(ns);
-                    if (text != null)
-                        prefix = text;
-                    else
-                        PushNamespace(null, ns);
-                }
-                else if (prefix.Length == 0)
-                {
-                    PushNamespace(null, ns);
-                }
-                else
-                {
-                    if (ns.Length == 0)
-                        prefix = null;
-
-                    PushNamespace(prefix, ns);
+                    // there is an entry even if an outer element declares it, so that this element can't redefine it
+                    NamespaceState state = (LookupNamespace(prefix) == ns) ? NamespaceState.Inherited : NamespaceState.Used;
+                    _namespaces.Add(new NamespaceInfo(prefix, ns, state));
                 }
             }
 
-            internal void PushNamespace(string? prefix, string ns)
+            /// <summary>
+            /// The current element has a namespace attribute. Returns false if it is already declared on this element.
+            /// </summary>
+            internal bool DeclareNamespace(string prefix, string ns)
             {
-                if (FIConsts.FI_XML_NAMESPACE == ns)
-                    throw new LtFastInfosetException("Reserved Namespace: " + FIConsts.FI_XML_NAMESPACE);
+                ThrowIfInvalid(prefix, ns);
 
-                if (prefix != null)
+                int index = IndexOf(prefix, CurrentScope.start);
+                if (index == -1)
                 {
-                    if ((prefix.Length != 0) && (ns.Length == 0))
-                        throw new LtFastInfosetException($"Namespace required for Prefix '{prefix}'");
-
-                    int index = LookupNamespace(prefix);
-                    if ((index == -1) || (_namespaceStack[index].ns != ns))
-                        AddNamespace(prefix, ns);
+                    _namespaces.Add(new NamespaceInfo(prefix, ns, NamespaceState.Declared));
+                    return true;
                 }
-                else
+
+                if (_namespaces[index].state == NamespaceState.Declared)
+                    return false;
+
+                _namespaces[index].state = NamespaceState.Declared;
+                return true;
+            }
+
+            /// <summary>Declares, and returns, the namespaces the current element uses that aren't declared.</summary>
+            internal IEnumerable<KeyValuePair<string, string>> DeclareUsedNamespaces()
+            {
+                for (int i = CurrentScope.start; i < _namespaces.Count; i++)
                 {
-                    if (!_elementStack[_elementTop].defaultNamespaceDeclared)
+                    if (_namespaces[i].state == NamespaceState.Used)
                     {
-                        _elementStack[_elementTop].defaultNamespace = ns;
-                        _elementStack[_elementTop].defaultNamespaceDeclared = true;
+                        _namespaces[i].state = NamespaceState.Declared;
+                        yield return new KeyValuePair<string, string>(_namespaces[i].prefix, _namespaces[i].ns);
                     }
                 }
             }
 
-            private void AddNamespace(string prefix, string ns)
+            private ScopeInfo CurrentScope
             {
-                int length = ++_namespaceTop;
-                if (length == _namespaceStack.Length)
-                {
-                    NamespaceInfo[] destinationArray = new NamespaceInfo[length + NS_GROW_SIZE];
-                    Array.Copy(_namespaceStack, destinationArray, length);
-                    _namespaceStack = destinationArray;
-                }
-
-                _namespaceStack[length].Init(prefix, ns);
+                get { return _scopes[_scopes.Count - 1]; }
             }
 
-            #region Inner Structures
-
-            private struct NamespaceInfo
+            private int IndexOf(string prefix, int start)
             {
-                internal void Init(string prefix, string ns)
+                for (int i = _namespaces.Count - 1; i >= start; i--)
+                {
+                    if (_namespaces[i].prefix == prefix)
+                        return i;
+                }
+
+                return -1;
+            }
+
+            private void ThrowIfInvalid(string prefix, string ns)
+            {
+                if (FIConsts.FI_XML_NAMESPACE == ns)
+                    throw new LtFastInfosetException("Reserved Namespace: " + FIConsts.FI_XML_NAMESPACE);
+
+                if ((prefix.Length != 0) && (ns.Length == 0))
+                    throw new LtFastInfosetException($"Namespace required for Prefix '{prefix}'");
+
+                int index = IndexOf(prefix, CurrentScope.start);
+                if ((index != -1) && (_namespaces[index].ns != ns))
+                    throw new LtFastInfosetException($"The prefix '{prefix}' can't be redefined from '{_namespaces[index].ns}' to '{ns}' on the same element");
+            }
+
+            #region Inner Classes
+
+            private enum NamespaceState
+            {
+                Inherited, // used, and declared by an outer element
+                Used,      // used, and needs a declaration
+                Declared,
+            }
+
+            private class NamespaceInfo
+            {
+                internal NamespaceInfo(string prefix, string ns, NamespaceState state)
                 {
                     this.prefix = prefix;
                     this.ns = ns;
-                    prevNsIndex = -1;
+                    this.state = state;
                 }
 
-                internal string prefix;
-                internal string ns;
-                internal int prevNsIndex;
+                internal readonly string prefix;
+                internal readonly string ns;
+                internal NamespaceState state;
             }
 
-            private struct ElementInfo
+            private class ScopeInfo
             {
-                internal void Init(int namespaceTop)
+                internal ScopeInfo(int start)
                 {
-                    defaultNamespace = string.Empty;
-                    defaultNamespaceDeclared = false;
-                    prevNamespaceTop = namespaceTop;
-                    prefixCount = 0;
+                    this.start = start;
                 }
 
-                internal string defaultNamespace;
-                internal bool defaultNamespaceDeclared;
-                internal int prevNamespaceTop;
+                internal readonly int start; // index of the scope's first namespace
                 internal int prefixCount;
             }
 

@@ -993,6 +993,11 @@ namespace LiquidTechnologies.FastInfoset
                 _qnameIndex.Init(prefix, ns, localName);
             }
 
+            internal void SetNamespace(string? ns)
+            {
+                _qnameIndex.Init(_qnameIndex.qname.prefix, ns, _qnameIndex.qname.localName);
+            }
+
             internal void AddAttribute(FIAttribute attribute)
             {
                 if (_attributesTop == (_attributes.Length - 1))
