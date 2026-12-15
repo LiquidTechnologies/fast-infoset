@@ -26,10 +26,10 @@ namespace LiquidTechnologies.FastInfoset
         #region Member Variables
 
         private const byte ENCODING_ALGORITHM_COUNT = 10;
-        private const byte EXTENDED_ENCODING_ALGORITHM_START = 32;
-        private const int EXTENDED_ENCODING_ALGORITHM_MAX = 256;
+        internal const int EXTENDED_ENCODING_ALGORITHM_START = 32;
+        // table indexes are INTEGER(1..256) [X.891 Section C.19]
+        internal const int EXTENDED_ENCODING_ALGORITHM_MAX = 256;
 
-        private InternalEncodingAlgorithm? _internalEncodingAlgorithm = null;
         private Dictionary<string, FIEncodingAlgorithm>? _uriToEncodingMap = null;
 
         #endregion
@@ -37,10 +37,25 @@ namespace LiquidTechnologies.FastInfoset
         #region Constructors
         internal FIEncodingAlgorithmManager()
         {
-            _internalEncodingAlgorithm = null;
             _uriToEncodingMap = null;
         }
         #endregion
+
+        /// <summary>
+        /// The table index the next user encoding algorithm gets: 32, or one more than the highest one in the table [X.891 Section 7.2.20].
+        /// </summary>
+        internal int NextTableIndex
+        {
+            get { return EXTENDED_ENCODING_ALGORITHM_START + ((_uriToEncodingMap != null) ? _uriToEncodingMap.Count : 0); }
+        }
+
+        internal FIEncodingAlgorithm? TryEncoding(string uri)
+        {
+            FIEncodingAlgorithm? encoding = null;
+            if (_uriToEncodingMap != null)
+                _uriToEncodingMap.TryGetValue(uri, out encoding);
+            return encoding;
+        }
 
         internal void Add(FIEncodingAlgorithm encoding)
         {
@@ -54,7 +69,7 @@ namespace LiquidTechnologies.FastInfoset
 
             // user algorithms are numbered consecutively from 32 [X.891 Section 8.3]
             int tableIndex = EXTENDED_ENCODING_ALGORITHM_START + _uriToEncodingMap.Count;
-            if (tableIndex >= EXTENDED_ENCODING_ALGORITHM_MAX)
+            if (tableIndex > EXTENDED_ENCODING_ALGORITHM_MAX)
                 throw new LtFastInfosetException("Too many encoding algorithms. The encoding algorithm table is full.");
 
             encoding.TableIndex = tableIndex;
@@ -82,15 +97,9 @@ namespace LiquidTechnologies.FastInfoset
                 if (fiTableIndex < EXTENDED_ENCODING_ALGORITHM_START)
                 {
                     if (fiTableIndex <= ENCODING_ALGORITHM_COUNT)
-                    {
-                        if (_internalEncodingAlgorithm == null)
-                            _internalEncodingAlgorithm = new InternalEncodingAlgorithm();
-
-                        _internalEncodingAlgorithm.Encoding = (InternalEncodingAlgorithm.EncodingType)fiTableIndex;
-                        encoding = _internalEncodingAlgorithm;
-                    }
+                        encoding = InternalEncodingAlgorithm.BuiltIn((InternalEncodingAlgorithm.EncodingType)fiTableIndex);
                 }
-                else if ((_uriToEncodingMap != null) && (fiTableIndex < EXTENDED_ENCODING_ALGORITHM_MAX))
+                else if ((_uriToEncodingMap != null) && (fiTableIndex <= EXTENDED_ENCODING_ALGORITHM_MAX))
                 {
                     foreach (FIEncodingAlgorithm algorithm in _uriToEncodingMap.Values)
                     {

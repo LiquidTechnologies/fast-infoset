@@ -41,6 +41,11 @@ namespace LiquidTechnologies.FastInfoset
         private List<string> _otherNCNames;
         private List<string> _otherStrings;
 
+        // encoding algorithms listed in the document's initial vocabulary, numbered from _documentAlgorithmStart [X.891 Section 7.2.20]
+        private List<string>? _documentAlgorithmUris;
+        private List<FIEncodingAlgorithm?>? _documentAlgorithms;
+        private int _documentAlgorithmStart;
+
         #endregion
 
         #region Constructors
@@ -115,6 +120,25 @@ namespace LiquidTechnologies.FastInfoset
             _restrictedAlphabetManager.Add(new FIRestrictedAlphabet(alphabetChars));
         }
 
+        // An encoding algorithm in the document's initial vocabulary gets the next table index: 32, or one more than the
+        // highest one in the external vocabulary [X.891 Section 7.2.20]. Its implementation comes from the external
+        // vocabulary. If there isn't one, the document can still be read unless a string uses that algorithm.
+        internal void AddEncodingAlgorithm(string uri)
+        {
+            if (_documentAlgorithmUris == null || _documentAlgorithms == null)
+            {
+                _documentAlgorithmUris = new List<string>();
+                _documentAlgorithms = new List<FIEncodingAlgorithm?>();
+                _documentAlgorithmStart = _encodingAlgorithmManager.NextTableIndex;
+            }
+
+            if (_documentAlgorithmStart + _documentAlgorithms.Count > FIEncodingAlgorithmManager.EXTENDED_ENCODING_ALGORITHM_MAX)
+                throw new LtFastInfosetException("Too many encoding algorithms. The encoding algorithm table is full.");
+
+            _documentAlgorithmUris.Add(uri);
+            _documentAlgorithms.Add(_encodingAlgorithmManager.TryEncoding(uri));
+        }
+
         internal void AddAttribute(string? prefix, string? ns, string localName)
         {
             QualifiedName qname = new QualifiedName();
@@ -131,16 +155,18 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void AddAttribute(QualifiedName qname)
         {
+            // a full name table isn't an error, the name just isn't added [X.891 Section 7.16.8.2 b)]
             if (_attributeNames.Count == FIConsts.TWO_POWER_TWENTY)
-                throw new LtFastInfosetException("Table is Full.");
+                return;
 
             _attributeNames.Add(qname);
         }
 
         internal void AddElement(QualifiedName qname)
         {
+            // a full name table isn't an error, the name just isn't added [X.891 Section 7.16.8.2 b)]
             if (_elementNames.Count == FIConsts.TWO_POWER_TWENTY)
-                throw new LtFastInfosetException("Table is Full.");
+                return;
 
             _elementNames.Add(qname);
         }
@@ -165,8 +191,9 @@ namespace LiquidTechnologies.FastInfoset
 
         internal int AddPrefixName(string prefix)
         {
+            // an identifying string isn't added to a full table, which isn't an error, so it has no index (0) [X.891 Section 7.13.8 b)]
             if (_prefixNames.Count == FIConsts.TWO_POWER_TWENTY)
-                throw new LtFastInfosetException("Too many items in index.");
+                return 0;
 
             _prefixNames.Add(prefix);
             return _prefixNames.Count;
@@ -174,8 +201,9 @@ namespace LiquidTechnologies.FastInfoset
 
         internal int AddNamespaceName(string ns)
         {
+            // an identifying string isn't added to a full table, which isn't an error, so it has no index (0) [X.891 Section 7.13.8 b)]
             if (_namespaceNames.Count == FIConsts.TWO_POWER_TWENTY)
-                throw new LtFastInfosetException("Too many items in index.");
+                return 0;
 
             _namespaceNames.Add(ns);
             return _namespaceNames.Count;
@@ -183,8 +211,9 @@ namespace LiquidTechnologies.FastInfoset
 
         internal int AddLocalName(string localName)
         {
+            // an identifying string isn't added to a full table, which isn't an error, so it has no index (0) [X.891 Section 7.13.8 b)]
             if (_localNames.Count == FIConsts.TWO_POWER_TWENTY)
-                throw new LtFastInfosetException("Too many items in index.");
+                return 0;
 
             _localNames.Add(localName);
             return _localNames.Count;
@@ -210,8 +239,9 @@ namespace LiquidTechnologies.FastInfoset
 
         internal int AddOtherNCName(string otherNCName)
         {
+            // an identifying string isn't added to a full table, which isn't an error, so it has no index (0) [X.891 Section 7.13.8 b)]
             if (_otherNCNames.Count == FIConsts.TWO_POWER_TWENTY)
-                throw new LtFastInfosetException("Too many items in index.");
+                return 0;
 
             _otherNCNames.Add(otherNCName);
             return _otherNCNames.Count;
@@ -225,18 +255,6 @@ namespace LiquidTechnologies.FastInfoset
             _otherStrings.Add(otherString);
             return _otherStrings.Count;
         }
-
-        internal void AddQNameToVector(QualifiedName qname, List<QualifiedName> vecQNames)
-        {
-            if (vecQNames.Count == FIConsts.TWO_POWER_TWENTY)
-                vecQNames.Add(qname);
-        }
-
-        internal void AddValueToMap(string value, Dictionary<string, int> map)
-        {
-            if (map.Count == FIConsts.TWO_POWER_TWENTY)
-                map.Add(value, map.Count + 1);
-        }
         #endregion
 
         #region Lookup Value Methods
@@ -245,13 +263,17 @@ namespace LiquidTechnologies.FastInfoset
             return _restrictedAlphabetManager.Alphabet(fiTableIndex);
         }
 
-        internal FIEncoding EncodingAlgorithm(string uri)
-        {
-            return _encodingAlgorithmManager.Encoding(uri);
-        }
-
         internal FIEncoding EncodingAlgorithm(int fiTableIndex)
         {
+            if ((_documentAlgorithms != null) && (_documentAlgorithmUris != null)
+                && (fiTableIndex >= _documentAlgorithmStart) && (fiTableIndex < _documentAlgorithmStart + _documentAlgorithms.Count))
+            {
+                FIEncodingAlgorithm? algorithm = _documentAlgorithms[fiTableIndex - _documentAlgorithmStart];
+                if (algorithm == null)
+                    throw new LtFastInfosetException($"No encoding algorithm exists for URI '{_documentAlgorithmUris[fiTableIndex - _documentAlgorithmStart]}'");
+                return algorithm;
+            }
+
             return _encodingAlgorithmManager.Encoding(fiTableIndex);
         }
 

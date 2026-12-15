@@ -73,7 +73,7 @@ namespace LiquidTechnologies.FastInfoset
             // set table index: user alphabets are numbered consecutively from 16 [X.891 Section 8.2].
             // The new alphabet goes in slot _restrictedAlphabetTop + 1, and Alphabet() maps the index back to that slot.
             int tableIndex = (_restrictedAlphabetTop + 1) + (EXTENDED_RESTRICTED_ALPHABET_START - BUILT_IN_RESTRICTED_ALPHABET_COUNT);
-            if (tableIndex >= EXTENDED_RESTRICTED_ALPHABET_MAX)
+            if (tableIndex > EXTENDED_RESTRICTED_ALPHABET_MAX)
                 throw new LtFastInfosetException("Too many restricted alphabets. The restricted alphabet table is full.");
 
             alphabet.TableIndex = tableIndex;
@@ -109,7 +109,7 @@ namespace LiquidTechnologies.FastInfoset
                         alphabet = _restrictedAlphabets[fiTableIndex - 1];
                     }
                 }
-                else if (fiTableIndex < EXTENDED_RESTRICTED_ALPHABET_MAX)
+                else if (fiTableIndex <= EXTENDED_RESTRICTED_ALPHABET_MAX)
                 {
                     // to move from FI table index to list index
                     int realIndex = fiTableIndex - (EXTENDED_RESTRICTED_ALPHABET_START - BUILT_IN_RESTRICTED_ALPHABET_COUNT);

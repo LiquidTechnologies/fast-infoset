@@ -166,9 +166,17 @@ namespace LiquidTechnologies.FastInfoset
 
                 if (defaultNamespace != null)
                 {
-                    // no prefix, so append 11001101
-                    _output.WriteByte((byte)0xCD);
-                    IdentifyingStringOrIndexBit1(defaultNamespace, _vocabulary.NamespaceNamesMap);
+                    if (defaultNamespace.Length == 0)
+                    {
+                        // xmlns="" has no namespace-name [X.891 Section 7.12.6], so append 11001100
+                        _output.WriteByte((byte)0xCC);
+                    }
+                    else
+                    {
+                        // no prefix, so append 11001101
+                        _output.WriteByte((byte)0xCD);
+                        IdentifyingStringOrIndexBit1(defaultNamespace, _vocabulary.NamespaceNamesMap);
+                    }
                 }
 
                 // add Namespace Attributes
@@ -204,18 +212,17 @@ namespace LiquidTechnologies.FastInfoset
 
                 QualifiedNameOrIndexBit2(0, attr.qnameIndex, _vocabulary.AttributeNamesMap);
 
-                if (attr.data != null)
-                {
-                    if (attr.encoding != null)
-                        // write attribute text as encoded characters
-                        NonIdentifyingStringOrIndexBit1(attr.encoding, attr.data);
-                    else if (attr.data is string data)
-                        // write attribute text as string
-                        NonIdentifyingStringOrIndexBit1(data, _vocabulary.AttributeValuesMap);
-                    else
-                        throw new LtFastInfosetException("Internal Error. Invalid data in WriteElement");
-                }
-                // throw??
+                if (attr.data == null)
+                    // an attribute with no content (WriteStartAttribute then WriteEndAttribute) has an empty value
+                    NonIdentifyingStringOrIndexBit1(string.Empty, _vocabulary.AttributeValuesMap);
+                else if (attr.encoding != null)
+                    // write attribute text as encoded characters
+                    NonIdentifyingStringOrIndexBit1(attr.encoding, attr.data);
+                else if (attr.data is string data)
+                    // write attribute text as string
+                    NonIdentifyingStringOrIndexBit1(data, _vocabulary.AttributeValuesMap);
+                else
+                    throw new LtFastInfosetException("Internal Error. Invalid data in WriteElement");
             }
 
             // terminate attributes

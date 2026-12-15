@@ -208,7 +208,12 @@ namespace LiquidTechnologies.FastInfoset
             if (_isNamespaceAttribute)
             {
                 if (_attribute.qnameIndex.qname.localName == FIConsts.FI_XML_NAMESPACE_NAME)
-                    _element.DefaultNamespace = _attribute.data as string;
+                {
+                    // an xmlns attribute with no content is xmlns=""
+                    if (_attribute.data == null)
+                        _namespaceManager.PushNamespace(_prefixForXmlNs, string.Empty);
+                    _element.DefaultNamespace = (_attribute.data as string) ?? string.Empty;
+                }
                 else
                     _element.AddNamespaceAttribute(_attribute);
             }
@@ -235,8 +240,9 @@ namespace LiquidTechnologies.FastInfoset
                 if (_isNamespaceAttribute)
                     _namespaceManager.PushNamespace(_prefixForXmlNs, text);
             }
-            else
+            else if (text.Length > 0)
             {
+                // empty text isn't written: a character chunk can't be empty [X.891 Section 7.7.4]
                 FlushElement();
                 _encoder.WriteCharacterChunk(text);
             }
@@ -244,17 +250,28 @@ namespace LiquidTechnologies.FastInfoset
 
         internal void WriteEncodedData(FIEncoding encoding, object data)
         {
+            // empty data (an empty CDATA section or base64 value) can't be encoded, as the octets can't be empty [X.891 Section C.19]
+            bool isEmpty = (data is string s && s.Length == 0) || (data is byte[] bytes && bytes.Length == 0);
+
             // data assumed to be of correct type for chosen encoding
             if (_hasAttribute)
             {
                 if (_isNamespaceAttribute)
                     throw new LtFastInfosetException("Namespace Attribute value cannot be encoded");
 
+                if (isEmpty)
+                {
+                    // an empty value is written as an empty string, unless the attribute already has a value
+                    if (_attribute.data == null)
+                        _attribute.data = string.Empty;
+                    return;
+                }
+
                 // save attribute value until we know if its a namespace (see WriteEndAttribute)
                 _attribute.encoding = encoding;
                 _attribute.data = data;
             }
-            else
+            else if (!isEmpty)
             {
                 FlushElement();
                 _encoder.WriteCharacterChunk(encoding, data);

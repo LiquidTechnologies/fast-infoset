@@ -1,6 +1,6 @@
 /*
  *  Liquid Fast Infoset - XML Compression Library
- *  Copyright © 2001-2026 Liquid Technologies Limited. All rights reserved.
+ *  Copyright Â© 2001-2026 Liquid Technologies Limited. All rights reserved.
  *  
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -65,7 +65,7 @@ namespace LiquidTechnologies.FastInfoset
         /// Creates an instance of FIRestrictedAlphabet using the specified characters.
         /// </summary>
         /// <param name="alphabetChars">Characters that form the Restricted Alphabet.</param>
-        /// <remarks><para>Each entry in the restricted alphabet table shall be an ordered set of distinct ISO/IEC 10646 characters of any size between 2 and 220 characters.</para><para>NOTE – A restricted alphabet permits a compact encoding of any character string consisting entirely of characters from that set, through the assignment of progressive integers to the characters in the set and the use of those integers to encode the characters of the string [X.891 Section 7.17.6].</para></remarks>
+        /// <remarks><para>Each entry in the restricted alphabet table shall be an ordered set of distinct ISO/IEC 10646 characters of any size between 2 and 220 characters.</para><para>NOTE â€“ A restricted alphabet permits a compact encoding of any character string consisting entirely of characters from that set, through the assignment of progressive integers to the characters in the set and the use of those integers to encode the characters of the string [X.891 Section 7.17.6].</para></remarks>
         internal FIRestrictedAlphabet(string alphabetChars)
         {
             _alphabetChars = alphabetChars;
@@ -197,9 +197,32 @@ namespace LiquidTechnologies.FastInfoset
         #endregion
 
         #region Constructors
-        internal InternalEncodingAlgorithm()
+        private InternalEncodingAlgorithm(EncodingType type)
         {
-            _type = EncodingType.None;
+            _type = type;
+            TableIndex = (int)type;
+        }
+
+        // One instance of each built-in algorithm. They never change, so readers and writers on any thread can share them.
+        private static readonly InternalEncodingAlgorithm[] _builtIn = CreateBuiltIn();
+
+        private static InternalEncodingAlgorithm[] CreateBuiltIn()
+        {
+            InternalEncodingAlgorithm[] builtIn = new InternalEncodingAlgorithm[(int)EncodingType.CDataEncoding + 1];
+            for (int i = (int)EncodingType.HexadecimalEncoding; i < builtIn.Length; i++)
+                builtIn[i] = new InternalEncodingAlgorithm((EncodingType)i);
+            return builtIn;
+        }
+
+        /// <summary>
+        /// Gets the built-in encoding algorithm [X.891 Section 10].
+        /// </summary>
+        internal static InternalEncodingAlgorithm BuiltIn(EncodingType type)
+        {
+            if ((type < EncodingType.HexadecimalEncoding) || (type > EncodingType.CDataEncoding))
+                throw new ArgumentOutOfRangeException(nameof(type));
+
+            return _builtIn[(int)type];
         }
         #endregion
 
@@ -296,28 +319,31 @@ namespace LiquidTechnologies.FastInfoset
             return new string(a);
         }
 
+        // Each decoder below produces the character string that the algorithm encodes [X.891 Section 10], so decoding is
+        // reversible [X.891 Section 8.3.3]. Lists of values are separated by a single SPACE, and numbers never depend on the
+        // current culture.
+
+        private static void ThrowIfInvalidLength(byte[] data, int multiple, string name)
+        {
+            if ((data.Length == 0) || ((data.Length % multiple) != 0))
+                throw new LtFastInfosetException($"Invalid value [{HexDecoding(data)}] for {name} byte encoding.");
+        }
+
         internal static string ShortDecoding(byte[] data)
         {
             if (data == null)
                 return string.Empty;
 
-            int length = data.Length;
-
-            if ((length % 2) != 0)
-                throw new LtFastInfosetException($"Invalid value [{data}] for SHORT byte encoding.");
+            ThrowIfInvalidLength(data, 2, "SHORT");
 
             StringBuilder sb = new StringBuilder();
-
-            int dw = 0;
-            while (true)
+            for (int dw = 0; dw < data.Length; dw += 2)
             {
-                sb.Append(Convert.ToInt16((Int16)((data[dw++] << 8)
-                    | data[dw++])).ToString());
+                if (dw > 0)
+                    sb.Append(' ');
 
-                if (dw == length)
-                    break;
-
-                sb.Append(" ");
+                short s = (short)((data[dw] << 8) | data[dw + 1]);
+                sb.Append(s.ToString(CultureInfo.InvariantCulture));
             }
 
             return sb.ToString();
@@ -328,25 +354,15 @@ namespace LiquidTechnologies.FastInfoset
             if (data == null)
                 return string.Empty;
 
-            int length = data.Length;
-
-            if ((length % 4) != 0)
-                throw new LtFastInfosetException($"Invalid value [{data}] for INT byte encoding.");
+            ThrowIfInvalidLength(data, 4, "INT");
 
             StringBuilder sb = new StringBuilder();
-
-            int dw = 0;
-            while (true)
+            for (int dw = 0; dw < data.Length; dw += 4)
             {
-                sb.Append(Convert.ToInt32((data[dw++] << 24)
-                    | (data[dw++] << 16)
-                    | (data[dw++] << 8)
-                    | data[dw++]).ToString());
+                if (dw > 0)
+                    sb.Append(' ');
 
-                if (dw == length)
-                    break;
-
-                sb.Append(" ");
+                sb.Append(ReadInt32(data, dw).ToString(CultureInfo.InvariantCulture));
             }
 
             return sb.ToString();
@@ -357,72 +373,45 @@ namespace LiquidTechnologies.FastInfoset
             if (data == null)
                 return string.Empty;
 
-            int length = data.Length;
-
-            if ((length % 8) != 0)
-                throw new LtFastInfosetException($"Invalid value [{data}] for LONG byte encoding.");
+            ThrowIfInvalidLength(data, 8, "LONG");
 
             StringBuilder sb = new StringBuilder();
-
-            int dw = 0;
-            while (true)
+            for (int dw = 0; dw < data.Length; dw += 8)
             {
-                Int64 ll = ((Int64)data[dw++] << 56);
-                ll |= ((Int64)data[dw++] << 48);
-                ll |= ((Int64)data[dw++] << 40);
-                ll |= ((Int64)data[dw++] << 32);
-                ll |= ((Int64)data[dw++] << 24);
-                ll |= ((Int64)data[dw++] << 16);
-                ll |= ((Int64)data[dw++] << 8);
-                ll |= ((Int64)data[dw++]);
+                if (dw > 0)
+                    sb.Append(' ');
 
-                sb.Append(Convert.ToInt64(ll).ToString());
-
-                if (dw == length)
-                    break;
-
-                sb.Append(" ");
+                sb.Append(ReadInt64(data, dw).ToString(CultureInfo.InvariantCulture));
             }
 
             return sb.ToString();
         }
 
+        // [X.891 Section 10.7] The first 4 bits are the number of unused bits in the last octet, then one bit for each
+        // word "false" or "true", starting at the fifth bit of the first octet.
         internal static string BooleanDecoding(byte[] data)
         {
             if (data == null)
                 return string.Empty;
 
-            int length = data.Length;
+            if (data.Length == 0)
+                throw new LtFastInfosetException("Invalid value [] for BOOLEAN byte encoding.");
+
+            // at most 3 unused bits if there is only one octet, otherwise at most 7
+            int unusedBits = data[0] >> 4;
+            if (unusedBits > ((data.Length == 1) ? 3 : 7))
+                throw new LtFastInfosetException($"Invalid value [{HexDecoding(data)}] for BOOLEAN byte encoding.");
+
+            int bitCount = (data.Length * 8) - 4 - unusedBits;
 
             StringBuilder sb = new StringBuilder();
-
-            int dw = 0;
-
-            byte by = data[dw++];
-
-            // first 4 bits specify number of unused bits in last byte
-            int nLastUnusedBits = ((by & 0xF0) >> 4);
-            int nCurrentBit = 3;
-            int nUnusedBits = 0;
-
-            while (true)
+            for (int n = 0; n < bitCount; n++)
             {
-                if (dw == length)
-                    nUnusedBits = nLastUnusedBits;
+                if (n > 0)
+                    sb.Append(' ');
 
-                for (; nCurrentBit >= nUnusedBits; nCurrentBit--)
-                {
-                    sb.Append((Convert.ToBoolean((by >> nCurrentBit) & 0x1)) ? "true" : "false");
-                }
-
-                if (dw == length)
-                    break;
-
-                by = data[dw++];
-
-                sb.Append(" ");
-
-                nCurrentBit = 7;
+                int bit = n + 4;
+                sb.Append(((data[bit / 8] >> (7 - (bit % 8))) & 0x01) != 0 ? "true" : "false");
             }
 
             return sb.ToString();
@@ -433,29 +422,16 @@ namespace LiquidTechnologies.FastInfoset
             if (data == null)
                 return string.Empty;
 
-            int length = data.Length;
-
-            if ((length % 4) != 0)
-                throw new LtFastInfosetException($"Invalid value [{data}] for FLOAT byte encoding.");
+            ThrowIfInvalidLength(data, 4, "FLOAT");
 
             StringBuilder sb = new StringBuilder();
-
-            int dw = 0;
-            while (true)
+            for (int dw = 0; dw < data.Length; dw += 4)
             {
-                // get float value into an int
-                int n = ((data[dw++] << 24)
-                    | (data[dw++] << 16)
-                    | (data[dw++] << 8)
-                    | data[dw++]);
+                if (dw > 0)
+                    sb.Append(' ');
 
-                // convert bits to float
-                sb.Append(BitConverter.ToSingle(BitConverter.GetBytes(n), 0).ToString(NumberFormatInfo.InvariantInfo));
-
-                if (dw == length)
-                    break;
-
-                sb.Append(" ");
+                float f = BitConverter.ToSingle(BitConverter.GetBytes(ReadInt32(data, dw)), 0);
+                sb.Append(CanonicalFloatingPoint(f, true));
             }
 
             return sb.ToString();
@@ -466,64 +442,101 @@ namespace LiquidTechnologies.FastInfoset
             if (data == null)
                 return string.Empty;
 
-            int length = data.Length;
-
-            if ((length % 8) != 0)
-                throw new LtFastInfosetException($"Invalid value [{data}] for DOUBLE byte encoding.");
+            ThrowIfInvalidLength(data, 8, "DOUBLE");
 
             StringBuilder sb = new StringBuilder();
-
-            int dw = 0;
-            while (true)
+            for (int dw = 0; dw < data.Length; dw += 8)
             {
-                Int64 ll = ((Int64)data[dw++] << 56);
-                ll |= ((Int64)data[dw++] << 48);
-                ll |= ((Int64)data[dw++] << 40);
-                ll |= ((Int64)data[dw++] << 32);
-                ll |= ((Int64)data[dw++] << 24);
-                ll |= ((Int64)data[dw++] << 16);
-                ll |= ((Int64)data[dw++] << 8);
-                ll |= ((Int64)data[dw++]);
+                if (dw > 0)
+                    sb.Append(' ');
 
-                // cast bits to double
-                sb.Append(BitConverter.ToDouble(BitConverter.GetBytes(ll), 0).ToString(NumberFormatInfo.InvariantInfo));
-
-                if (dw == length)
-                    break;
-
-                sb.Append(" ");
+                double d = BitConverter.ToDouble(BitConverter.GetBytes(ReadInt64(data, dw)), 0);
+                sb.Append(CanonicalFloatingPoint(d, false));
             }
 
             return sb.ToString();
         }
 
+        // [X.891 Section 10.10] Lower case hexadecimal, with HYPHEN-MINUS at positions 9, 14, 19 and 24 (counting from one).
         internal static string UUIDDecoding(byte[] data)
         {
             if (data == null)
                 return string.Empty;
 
-            int length = data.Length;
-
-            if ((length % 16) != 0)
-                throw new LtFastInfosetException($"Invalid value [{data}] for UUID byte encoding.");
+            ThrowIfInvalidLength(data, 16, "UUID");
 
             StringBuilder sb = new StringBuilder();
-
-            byte[] tempBuffer = new byte[16];
-            int dw = 0;
-            while (true)
+            for (int dw = 0; dw < data.Length; dw++)
             {
-                Buffer.BlockCopy(data, dw, tempBuffer, 0, 16);
-                sb.Append(HexDecoding(tempBuffer));
-                dw += 16;
+                int n = dw % 16;
+                if (n == 0 && dw > 0)
+                    sb.Append(' ');
+                else if (n == 4 || n == 6 || n == 8 || n == 10)
+                    sb.Append('-');
 
-                if (dw == length)
-                    break;
-
-                sb.Append(" ");
+                sb.Append(_hexLookupLower[data[dw] >> 4]);
+                sb.Append(_hexLookupLower[data[dw] & 0x0F]);
             }
 
             return sb.ToString();
+        }
+
+        private static int ReadInt32(byte[] data, int offset)
+        {
+            return (data[offset] << 24) | (data[offset + 1] << 16) | (data[offset + 2] << 8) | data[offset + 3];
+        }
+
+        private static long ReadInt64(byte[] data, int offset)
+        {
+            return ((long)(uint)ReadInt32(data, offset) << 32) | (uint)ReadInt32(data, offset + 4);
+        }
+
+        // The canonical lexical form of an xs:float or xs:double [X.891 Sections 10.8.1 d) and 10.9.1 b), XML Schema
+        // Part 2 Sections 3.2.4.2 and 3.2.5.2]: one non-zero digit before the FULL STOP, at least one after it, no
+        // trailing zeros, then 'E' and the exponent, e.g. "1.0E0", "-1.25E-3". It uses the fewest digits that give back
+        // exactly the same value, on every .NET runtime.
+        internal static string CanonicalFloatingPoint(double value, bool isFloat)
+        {
+            if (double.IsNaN(value))
+                return "NaN";
+            if (double.IsPositiveInfinity(value))
+                return "INF";
+            if (double.IsNegativeInfinity(value))
+                return "-INF";
+            if (value == 0)
+                // keep the sign of negative zero, so the encoding is reversible
+                return (BitConverter.DoubleToInt64Bits(value) < 0) ? "-0.0E0" : "0.0E0";
+
+            // float needs at most 9 significant digits and double 17 to give back the same value
+            int maxDigits = isFloat ? 9 : 17;
+            string text = string.Empty;
+            for (int digits = 1; digits <= maxDigits; digits++)
+            {
+                text = value.ToString("E" + (digits - 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                // TryParse, as with too few digits the text can be out of range (e.g. "2E+038" for float.MaxValue),
+                // which .NET Framework doesn't parse
+                bool sameValue = isFloat
+                    ? (float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float f) && (f == (float)value))
+                    : (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && (d == value));
+                if (sameValue)
+                    break;
+            }
+
+            // text is like "-1.2500E-003"
+            int e = text.IndexOf('E');
+            string mantissa = text.Substring(0, e);
+            int exponent = int.Parse(text.Substring(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+
+            if (mantissa.IndexOf('.') < 0)
+                mantissa += ".0";
+            else
+            {
+                mantissa = mantissa.TrimEnd('0');
+                if (mantissa.EndsWith(".", StringComparison.Ordinal))
+                    mantissa += "0";
+            }
+
+            return mantissa + "E" + exponent.ToString(CultureInfo.InvariantCulture);
         }
         #endregion
 
@@ -619,11 +632,12 @@ namespace LiquidTechnologies.FastInfoset
         internal EncodingType Encoding
         {
             get { return _type; }
-            set { _type = value; TableIndex = (int)value; }
         }
 
-        protected EncodingType _type;
-        private static char[] _hexLookup = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
+        private readonly EncodingType _type;
+        // hexadecimal is upper case [X.891 Section 10.2.1], uuid is lower case [X.891 Section 10.10.1]
+        private static readonly char[] _hexLookup = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
+        private static readonly char[] _hexLookupLower = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f' };
     }
 
     /// <summary>
@@ -635,7 +649,7 @@ namespace LiquidTechnologies.FastInfoset
         /// Creates an instance of FIEncodingAlgorithm using the specified URI.
         /// </summary>
         /// <param name="uri">URI used as the unique identifier for this encoding.</param>
-        /// <remarks><para>Each entry in this table specifies the encoding of a character string with some defined characteristics into an octet string [X.891 Section 7.17.7].</para><para>NOTE – The defined characteristics may refer to the length of the string, to the characters appearing in it, or to an arbitrarily complex pattern of characters.  In general, a given encoding algorithm applies only to a special and defined subset of the ISO/IEC 10646 character strings.</para></remarks>
+        /// <remarks><para>Each entry in this table specifies the encoding of a character string with some defined characteristics into an octet string [X.891 Section 7.17.7].</para><para>NOTE â€“ The defined characteristics may refer to the length of the string, to the characters appearing in it, or to an arbitrarily complex pattern of characters.  In general, a given encoding algorithm applies only to a special and defined subset of the ISO/IEC 10646 character strings.</para></remarks>
         public FIEncodingAlgorithm(Uri uri)
         {
             if (uri == null)

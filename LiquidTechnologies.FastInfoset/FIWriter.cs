@@ -128,7 +128,6 @@ namespace LiquidTechnologies.FastInfoset
         #region Member Variables
 
         private InternalFIWriter _internalWriter;
-        private InternalEncodingAlgorithm? _internalEncodingAlgorithm = null;
         private FIState _state;
         private int _depth;
         private bool _documentEnded;
@@ -414,15 +413,10 @@ namespace LiquidTechnologies.FastInfoset
             {
                 ValidateState(FIItemType.Content);
 
-                if (_internalEncodingAlgorithm == null)
-                    _internalEncodingAlgorithm = new InternalEncodingAlgorithm();
-
-                _internalEncodingAlgorithm.Encoding = InternalEncodingAlgorithm.EncodingType.Base64Encoding;
-
                 byte[] tempBuffer = new byte[count];
                 Buffer.BlockCopy(buffer, index, tempBuffer, 0, count);
 
-                _internalWriter.WriteEncodedData(_internalEncodingAlgorithm, tempBuffer);
+                _internalWriter.WriteEncodedData(InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.Base64Encoding), tempBuffer);
 
                 UpdateState(FIItemType.Content);
             }
@@ -444,12 +438,7 @@ namespace LiquidTechnologies.FastInfoset
             {
                 ValidateState(FIItemType.Content);
 
-                if (_internalEncodingAlgorithm == null)
-                    _internalEncodingAlgorithm = new InternalEncodingAlgorithm();
-
-                _internalEncodingAlgorithm.Encoding = InternalEncodingAlgorithm.EncodingType.CDataEncoding;
-
-                _internalWriter.WriteEncodedData(_internalEncodingAlgorithm, text ?? "");
+                _internalWriter.WriteEncodedData(InternalEncodingAlgorithm.BuiltIn(InternalEncodingAlgorithm.EncodingType.CDataEncoding), text ?? "");
 
                 UpdateState(FIItemType.Content);
             }
@@ -588,8 +577,16 @@ namespace LiquidTechnologies.FastInfoset
                     text = string.Empty;
                 }
 
-                if ((string.Compare(name, "xml", StringComparison.OrdinalIgnoreCase) == 0) && (_state != FIState.Start))
-                    throw new ArgumentException("Processing Instruction 'xml' cannot be added after WriteStartDocument.");
+                if (string.Compare(name, "xml", StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    if (_state != FIState.Start)
+                        throw new ArgumentException("Processing Instruction 'xml' cannot be added after WriteStartDocument.");
+
+                    // This is the XML declaration (XmlDocument.WriteTo writes it this way), so it starts the document.
+                    // It isn't written as a processing instruction, because the target 'xml' is reserved.
+                    WriteStartDocument();
+                    return;
+                }
 
                 // if user didn't start document, do it for them
                 if (_state == FIState.Start)

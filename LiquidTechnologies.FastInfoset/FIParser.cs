@@ -55,6 +55,8 @@ namespace LiquidTechnologies.FastInfoset
         private byte _lastByte = 0;
 
         private QualifiedName _qname;
+        // false if a literal part of _qname wasn't added to its full table, so the name has no surrogate [X.891 Section 7.16.8.2 b)]
+        private bool _qnameHasIndexes;
 
         private char[] _lastCharBuffer;
         private int _lastCharBufferUsed = 0;
@@ -458,9 +460,7 @@ namespace LiquidTechnologies.FastInfoset
             {
                 Move();
                 NonEmptyOctetUTF8String(NonEmptyOctetStringBit2Length());
-                string val = LastString;
-                if (_vocabulary.EncodingAlgorithm(val) == null)
-                    throw new LtFastInfosetException("Failed to find Encoding Algorithm for Uri " + val);
+                _vocabulary.AddEncodingAlgorithm(LastString);
             }
         }
 
@@ -746,7 +746,7 @@ namespace LiquidTechnologies.FastInfoset
             // read qualified-name
             if (QualifiedNameOrIndexBit3() == EnumStringOrIndex.isoiIndex)
                 _qname = _vocabulary.ElementName(_lastValue - 1);
-            else
+            else if (_qnameHasIndexes)
                 _vocabulary.AddElement(_qname);
 
             // create element node
@@ -816,7 +816,7 @@ namespace LiquidTechnologies.FastInfoset
             // qualified-name
             if (QualifiedNameOrIndexBit2() == EnumStringOrIndex.isoiIndex)
                 _qname = _vocabulary.AttributeName(_lastValue - 1);
-            else
+            else if (_qnameHasIndexes)
                 _vocabulary.AddAttribute(_qname);
 
             // new attribute as QNameValue
@@ -1287,6 +1287,11 @@ namespace LiquidTechnologies.FastInfoset
                 _qname.localName = LastNameString;
                 localNameIndex = _vocabulary.AddLocalName(_qname.localName);
             }
+
+            // an index is 0 if the string wasn't added because its table was full
+            _qnameHasIndexes = ((!bHasPrefix) || (prefixIndex > 0))
+                && ((!bHasNamespaceName) || (namespaceIndex > 0))
+                && (localNameIndex > 0);
         }
 
         // C.19
