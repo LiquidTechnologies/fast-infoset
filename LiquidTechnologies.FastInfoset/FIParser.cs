@@ -38,6 +38,8 @@ namespace LiquidTechnologies.FastInfoset
         private const int NS_GROW_SIZE = 10;
 
         private XmlNameTable _nameTable;
+        private readonly string _xmlnsPrefix;    // "xmlns" and its namespace, from the name table
+        private readonly string _xmlnsNamespace;
         private FIVocabularyManager? _vocabularyManager = null;
         private FIReaderVocabulary? _vocabulary = null;
 
@@ -76,7 +78,8 @@ namespace LiquidTechnologies.FastInfoset
                 _nameTable = nameTable;
 
             _nameTable.Add(FIConsts.FI_DEFAULT_PREFIX);
-            _nameTable.Add(FIConsts.FI_XML_NAMESPACE_NAME);
+            _xmlnsPrefix = _nameTable.Add(FIConsts.FI_XML_NAMESPACE_NAME);
+            _xmlnsNamespace = _nameTable.Add(FIConsts.FI_XML_NAMESPACE);
 
             _vocabularyManager = vocabularyManager;
             _buffer = new StreamBuffer(input);
@@ -100,7 +103,7 @@ namespace LiquidTechnologies.FastInfoset
 
                 // if no initial vocabulary was set then create it
                 if (_vocabulary == null)
-                    _vocabulary = new FIReaderVocabulary();
+                    _vocabulary = new FIReaderVocabulary(_nameTable);
 
                 if (_currentNode == null)
                 {
@@ -233,7 +236,7 @@ namespace LiquidTechnologies.FastInfoset
 
                 // if no initial vocabulary was set then create it
                 if (_vocabulary == null)
-                    _vocabulary = new FIReaderVocabulary();
+                    _vocabulary = new FIReaderVocabulary(_nameTable);
 
                 if ((flags & FIConsts.DOCUMENT_NOTATIONS) != 0)
                     Notations();
@@ -372,7 +375,7 @@ namespace LiquidTechnologies.FastInfoset
 
             // if no external vocabulary was set then create our own initial vocabulary
             if (_vocabulary == null)
-                _vocabulary = new FIReaderVocabulary();
+                _vocabulary = new FIReaderVocabulary(_nameTable);
 
             if ((flags & FIConsts.INITIAL_VOCABULARY_RESTRICTED_ALPHABETS) != 0)
                 RestrictedAlphabets();
@@ -431,7 +434,7 @@ namespace LiquidTechnologies.FastInfoset
                 throw new LtFastInfosetException("Unable to find External Vocabulary for URI " + val);
 
             // copy external vocabulary
-            _vocabulary = new FIReaderVocabulary(externalVocabulary);
+            _vocabulary = new FIReaderVocabulary(externalVocabulary, _nameTable);
         }
 
         // C.2.5.3
@@ -1086,13 +1089,13 @@ namespace LiquidTechnologies.FastInfoset
             if (prefix == string.Empty)
             {
                 // xmlns
-                qnameValue.Init(prefix, FIConsts.FI_XML_NAMESPACE, FIConsts.FI_XML_NAMESPACE_NAME);
+                qnameValue.Init(prefix, _xmlnsNamespace, _xmlnsPrefix);
                 qnameValue.value = uri;
             }
             else
             {
                 // xmlns:abc, i.e. prefix goes in localName
-                qnameValue.Init(FIConsts.FI_XML_NAMESPACE_NAME, FIConsts.FI_XML_NAMESPACE, prefix);
+                qnameValue.Init(_xmlnsPrefix, _xmlnsNamespace, prefix);
                 qnameValue.value = uri;
             }
 

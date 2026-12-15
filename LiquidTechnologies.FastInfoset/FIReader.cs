@@ -618,6 +618,10 @@ namespace LiquidTechnologies.FastInfoset
         /// <remarks>When a reader is first created and initialized, there is no information available. You must call Read to read the first node.</remarks>
         public override bool Read()
         {
+            // reading again after the end isn't an error, and XElement.Load and XmlReader.Create do it
+            if (_state == ReadState.EndOfFile)
+                return false;
+
             try
             {
                 _currentAttributeIndex = -1;

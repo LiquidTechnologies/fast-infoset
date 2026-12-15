@@ -20,6 +20,7 @@
  */
 
 using System.Xml;
+using System.Xml.Linq;
 using System.Xml.Serialization;
 using NUnit.Framework;
 
@@ -251,6 +252,38 @@ namespace LiquidTechnologies.FastInfoset.NUnit
             byte[] data = FITestHelper.Encode(doc, vocabulary);
             Assert.That(System.Text.Encoding.ASCII.GetString(data), Does.Not.Contain("item").And.Not.Contain("id"));
             Assert.That(FITestHelper.Normalize(FITestHelper.Decode(data, manager)), Is.EqualTo(doc.OuterXml));
+        }
+
+        [Test]
+        public void NamespaceDeclarationsUseTheNameTable()
+        {
+            // XmlReader names come from its NameTable, so callers can compare them by reference
+            NameTable nameTable = new NameTable();
+            string xmlnsUri = nameTable.Add(new string(XmlnsUri.ToCharArray()));
+            byte[] data = FITestHelper.Encode(FITestHelper.LoadXml("<a xmlns=\"urn:1\" xmlns:p=\"urn:2\"></a>"));
+
+            using FIReader reader = new FIReader(new MemoryStream(data), null, nameTable);
+            reader.MoveToContent();
+            Assert.That(reader.AttributeCount, Is.EqualTo(2));
+            while (reader.MoveToNextAttribute())
+                Assert.That(reader.NamespaceURI, Is.SameAs(xmlnsUri), reader.Name);
+        }
+
+        [Test]
+        public void ReadSubtreeDoesNotRepeatNamespaceDeclarations()
+        {
+            // ReadSubtree finds the declarations by reference, and added the ones it missed a second time.
+            // The name table has its own copy of the string, otherwise .NET may share one and hide the problem.
+            NameTable nameTable = new NameTable();
+            nameTable.Add(new string(XmlnsUri.ToCharArray()));
+            byte[] data = FITestHelper.Encode(FITestHelper.LoadXml("<a><p:b xmlns:p=\"urn:1\" p:id=\"1\"><c xmlns=\"urn:2\"></c></p:b></a>"));
+
+            using FIReader reader = new FIReader(new MemoryStream(data), null, nameTable);
+            reader.MoveToContent();
+            reader.Read();
+            XElement element = XElement.Load(reader.ReadSubtree());
+            Assert.That(element.DescendantsAndSelf().Attributes().Select(a => a.ToString()),
+                Is.EquivalentTo(new[] { "xmlns:p=\"urn:1\"", "p:id=\"1\"", "xmlns=\"urn:2\"" }));
         }
 
         [XmlRoot("order", Namespace = "urn:order")]

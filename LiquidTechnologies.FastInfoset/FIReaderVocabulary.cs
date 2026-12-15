@@ -19,6 +19,8 @@
  *  https://www.liquid-technologies.com
  */
 
+using System.Xml;
+
 namespace LiquidTechnologies.FastInfoset
 {
     internal class FIReaderVocabulary
@@ -49,13 +51,14 @@ namespace LiquidTechnologies.FastInfoset
         #endregion
 
         #region Constructors
-        internal FIReaderVocabulary()
+        /// <summary>The vocabulary of a document.</summary>
+        internal FIReaderVocabulary(XmlNameTable nameTable)
         {
-            // internal vocabulary constructor
             _encodingAlgorithmManager = new FIEncodingAlgorithmManager();
             _restrictedAlphabetManager = new FIRestrictedAlphabetManager();
 
             Init();
+            UseNameTable(nameTable);
         }
 
         internal FIReaderVocabulary(FIEncodingAlgorithmManager encodingAlgorithmManager, FIRestrictedAlphabetManager restrictedAlphabetManager)
@@ -67,9 +70,9 @@ namespace LiquidTechnologies.FastInfoset
             Init();
         }
 
-        internal FIReaderVocabulary(FIReaderVocabulary vocab)
+        /// <summary>The vocabulary of a document that uses an external vocabulary, which is copied.</summary>
+        internal FIReaderVocabulary(FIReaderVocabulary vocab, XmlNameTable nameTable)
         {
-            // copy constructor
             _encodingAlgorithmManager = vocab._encodingAlgorithmManager;
             // a document can add its own alphabets, which must not change the vocabulary we are copying
             _restrictedAlphabetManager = new FIRestrictedAlphabetManager(vocab._restrictedAlphabetManager);
@@ -83,6 +86,38 @@ namespace LiquidTechnologies.FastInfoset
             _prefixNames = new List<string>(vocab._prefixNames);
             _otherNCNames = new List<string>(vocab._otherNCNames);
             _otherStrings = new List<string>(vocab._otherStrings);
+
+            UseNameTable(nameTable);
+        }
+
+        /// <summary>
+        /// Replaces the names with the ones in the reader's name table. An XmlReader's names must come from it, as
+        /// callers (such as XmlSerializer) compare them by reference. The parser adds the document's own names to it.
+        /// </summary>
+        private void UseNameTable(XmlNameTable nameTable)
+        {
+            UseNameTable(_prefixNames, nameTable);
+            UseNameTable(_namespaceNames, nameTable);
+            UseNameTable(_localNames, nameTable);
+            UseNameTable(_otherNCNames, nameTable);
+            UseNameTable(_elementNames, nameTable);
+            UseNameTable(_attributeNames, nameTable);
+        }
+
+        private static void UseNameTable(List<string> names, XmlNameTable nameTable)
+        {
+            for (int i = 0; i < names.Count; i++)
+                names[i] = nameTable.Add(names[i]);
+        }
+
+        private static void UseNameTable(List<QualifiedName> names, XmlNameTable nameTable)
+        {
+            for (int i = 0; i < names.Count; i++)
+            {
+                QualifiedName qname = names[i];
+                qname.Init(nameTable.Add(qname.prefix ?? string.Empty), nameTable.Add(qname.ns ?? string.Empty), nameTable.Add(qname.localName));
+                names[i] = qname;
+            }
         }
 
         [System.Diagnostics.CodeAnalysis.MemberNotNull("_attributeNames")]
