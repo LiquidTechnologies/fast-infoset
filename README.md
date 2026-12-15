@@ -11,6 +11,16 @@ This implementation supports
 Nuget is available here:
 https://www.nuget.org/packages/LiquidTechnologies.FastInfoset/
 
+## Standard and interoperability
+
+Implements ITU-T Rec. X.891 | ISO/IEC 24824-1 (Fast Infoset). Tested against the examples in the standard, and for
+interoperability with the [Eclipse Java implementation](https://github.com/eclipse-ee4j/jaxb-fi), FastInfoset 2.1.2.
+
+Not supported:
+- Document type declarations: the writer throws an exception, and the reader skips them.
+- Writing unexpanded entity references, and the XML version and standalone values of the XML declaration.
+- Writing an initial vocabulary inside a document. External vocabularies can be read and written.
+
 Dual Commercial and Open Source License
 ---------------------------------------
 Liquid Fast Infoset is copyright © 2001-2026 Liquid Technologies Limited. All rights reserved.
